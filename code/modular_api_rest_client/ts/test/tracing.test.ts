@@ -11,7 +11,7 @@ import { HttpServiceClient, ServiceClientConfig, ServiceRequest } from '../src/r
  * TypeScript mirror of `test/tracing_test.dart`.
  *
  * **This is the stage that satisfies G7.** Its
- * `POST /api/cuenta/get-account-detail` performs no database work at all — it is an HTTP
+ * `POST /api/accounts/get-account-detail` performs no database work at all — it is an HTTP
  * proxy to an upstream `payments` service (runbook D17) — so the client span is what shows
  * whether those 8–20 second bursts are spent in the outbound call or before it.
  *
@@ -72,13 +72,13 @@ const call = (client: HttpServiceClient, operationId = 'get-account-detail') =>
       operationId,
       method: 'POST',
       path: operationId,
-      body: { dni: '12345678' },
+      body: { document: '12345678' },
     }),
     { decoder: (json) => json },
   );
 
 async function withinServerSpan(body: () => Promise<unknown>): Promise<void> {
-  const serverSpan = tracer.startSpan('POST /api/cuenta/get-account-detail', {
+  const serverSpan = tracer.startSpan('POST /api/accounts/get-account-detail', {
     kind: SpanKind.SERVER,
   });
   await otelContext.with(trace.setSpan(otelContext.active(), serverSpan), body);
@@ -95,7 +95,7 @@ describe('with an active server span', () => {
   it('the client span is kind=client and a child of the server span', async () => {
     await withinServerSpan(() => call(clientFor()));
 
-    const server = spanNamed('POST /api/cuenta/get-account-detail');
+    const server = spanNamed('POST /api/accounts/get-account-detail');
     const client = spanNamed('POST get-account-detail');
 
     expect(client?.kind).toBe(SpanKind.CLIENT);

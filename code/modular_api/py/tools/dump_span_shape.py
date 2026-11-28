@@ -37,11 +37,11 @@ from modular_api.core.modular_api import ModularApi
 from modular_api.core.tracing.tracing_options import TracingOptions
 
 
-class DetalleInput(Input):
-    dni: str = Field(description="Document number", examples=["1"])
+class DetailInput(Input):
+    document: str = Field(description="Document number", examples=["1"])
 
 
-class DetalleOutput(Output):
+class DetailOutput(Output):
     echo: str = Field(description="Echo of the input", examples=["1"])
 
     @property
@@ -49,7 +49,7 @@ class DetalleOutput(Output):
         return 200
 
 
-class Detalle(UseCase[DetalleInput, DetalleOutput]):
+class Detail(UseCase[DetailInput, DetailOutput]):
     """Stands in for a handler that calls something downstream.
 
     The nested span is created with the plain OTel API and no argument threaded in: reaching the
@@ -58,25 +58,25 @@ class Detalle(UseCase[DetalleInput, DetalleOutput]):
     without core depending on them.
     """
 
-    def __init__(self, input_dto: DetalleInput) -> None:
+    def __init__(self, input_dto: DetailInput) -> None:
         self._input = input_dto
 
     @property
-    def input(self) -> DetalleInput:
+    def input(self) -> DetailInput:
         return self._input
 
     @classmethod
-    def from_json(cls, json_value: dict[str, object]) -> Detalle:
-        return cls(DetalleInput.from_json(json_value))
+    def from_json(cls, json_value: dict[str, object]) -> Detail:
+        return cls(DetailInput.from_json(json_value))
 
     def validate(self) -> str | None:
         return None
 
-    async def execute(self) -> DetalleOutput:
+    async def execute(self) -> DetailOutput:
         trace.get_tracer("span-shape").start_span(
             "upstream payments", kind=SpanKind.CLIENT
         ).end()
-        return DetalleOutput(echo=self.input.dni)
+        return DetailOutput(echo=self.input.document)
 
 
 def _parent_name(span: ReadableSpan, everything: list[ReadableSpan]) -> str | None:
@@ -107,15 +107,15 @@ def main() -> None:
         tracing=TracingOptions(tracer_provider=provider),
     )
 
-    def build_cuenta(m: ModuleBuilder) -> None:
-        m.usecase("detalle", Detalle.from_json)
+    def build_accounts(m: ModuleBuilder) -> None:
+        m.usecase("detail", Detail.from_json)
 
-    api.module("cuenta", build_cuenta)
+    api.module("accounts", build_accounts)
 
     with TestClient(api.build()) as client:
         client.post(
-            "/api/cuenta/detalle",
-            json={"dni": "12345678"},
+            "/api/accounts/detail",
+            json={"document": "12345678"},
             headers={
                 # Sent so `http.request.header.x-request-id` is part of the shape. Without it the
                 # attribute is conditionally absent in all three, and the comparison would not

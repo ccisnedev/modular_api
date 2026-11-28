@@ -10,14 +10,14 @@
     "Ids, timestamps and durations are excluded deliberately — they differ every run and belong to",
     "the SDK. Parentage is by NAME, which is stable and is what a waterfall shows.",
     "",
-    "The request: POST /api/cuenta/detalle with an X-Request-ID header, whose handler starts one",
+    "The request: POST /api/accounts/detail with an X-Request-ID header, whose handler starts one",
     "nested client span through ambient context alone. The header is sent so the one conditional",
     "attribute is covered; the nested span is the mechanism the satellite packages use to parent",
     "their spans, so comparing it here compares theirs without core depending on them."
   ],
   "spans": [
     {
-      "name": "POST /api/cuenta/detalle",
+      "name": "POST /api/accounts/detail",
       "kind": "server",
       "parent": null,
       "attributeKeys": [
@@ -30,7 +30,7 @@
     {
       "name": "upstream payments",
       "kind": "client",
-      "parent": "POST /api/cuenta/detalle",
+      "parent": "POST /api/accounts/detail",
       "attributeKeys": []
     }
   ]

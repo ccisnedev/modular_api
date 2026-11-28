@@ -57,7 +57,7 @@ class WebhookInput extends Input {
   @Field.string({ description: 'Payment instruction ID', example: '20260323ABC' })
   instruction_id!: string;
 
-  @Field.object({ description: 'Nested transfer info', example: { amount: 2300, currency: 'PEN' } })
+  @Field.object({ description: 'Nested transfer info', example: { amount: 2300, currency: 'USD' } })
   transfer_details!: Record<string, unknown>;
 
   static fromJson(json: Record<string, unknown>): WebhookInput {

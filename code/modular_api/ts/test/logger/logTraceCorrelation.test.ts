@@ -81,7 +81,7 @@ describe('without TracingOptions — the compatibility guarantee (D5b)', () => {
     // and no alert breaks.
     const { app, captured } = appWith();
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
     expect(captured.logs[0]?.['trace_id']).toMatch(UUID_PATTERN);
   });
@@ -89,7 +89,7 @@ describe('without TracingOptions — the compatibility guarantee (D5b)', () => {
   it('an incoming traceparent is ignored, not adopted', async () => {
     const { app, captured } = appWith();
 
-    await supertest(app).get('/api/cuenta/ping').set(TRACEPARENT_HEADER, TRACEPARENT);
+    await supertest(app).get('/api/accounts/ping').set(TRACEPARENT_HEADER, TRACEPARENT);
 
     expect(captured.logs[0]?.['trace_id']).not.toBe(TRACE_ID);
   });
@@ -97,7 +97,7 @@ describe('without TracingOptions — the compatibility guarantee (D5b)', () => {
   it('no span_id is emitted', async () => {
     const { app, captured } = appWith();
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
     expect(captured.logs[0]).not.toHaveProperty('span_id');
   });
@@ -105,7 +105,7 @@ describe('without TracingOptions — the compatibility guarantee (D5b)', () => {
   it('X-Request-ID is still honoured as the trace_id, as it always was', async () => {
     const { app, captured } = appWith();
 
-    await supertest(app).get('/api/cuenta/ping').set(REQUEST_ID_HEADER, 'legacy-correlation');
+    await supertest(app).get('/api/accounts/ping').set(REQUEST_ID_HEADER, 'legacy-correlation');
 
     expect(captured.logs[0]?.['trace_id']).toBe('legacy-correlation');
   });
@@ -115,7 +115,7 @@ describe('with TracingOptions', () => {
   it('trace_id is the 32-hex W3C id', async () => {
     const { app, captured } = appWith({ tracing: options });
 
-    await supertest(app).get('/api/cuenta/ping').set(TRACEPARENT_HEADER, TRACEPARENT);
+    await supertest(app).get('/api/accounts/ping').set(TRACEPARENT_HEADER, TRACEPARENT);
 
     expect(captured.logs[0]?.['trace_id']).toBe(TRACE_ID);
   });
@@ -123,7 +123,7 @@ describe('with TracingOptions', () => {
   it('trace_id is a generated 32-hex id when no header arrives', async () => {
     const { app, captured } = appWith({ tracing: options });
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
     expect(captured.logs[0]?.['trace_id']).toMatch(/^[0-9a-f]{32}$/);
   });
@@ -133,7 +133,7 @@ describe('with TracingOptions', () => {
     // it, so anyone correlating by what they sent keeps working.
     const { app, captured } = appWith({ tracing: options });
 
-    await supertest(app).get('/api/cuenta/ping').set(REQUEST_ID_HEADER, 'order-42');
+    await supertest(app).get('/api/accounts/ping').set(REQUEST_ID_HEADER, 'order-42');
 
     expect(captured.logs[0]?.['request_id']).toBe('order-42');
     expect(captured.logs[0]?.['trace_id']).not.toBe('order-42');
@@ -142,7 +142,7 @@ describe('with TracingOptions', () => {
   it('request_id is absent when the caller sent none', async () => {
     const { app, captured } = appWith({ tracing: options });
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
     expect(captured.logs[0]).not.toHaveProperty('request_id');
   });
@@ -152,9 +152,9 @@ describe('with TracingOptions', () => {
     // points at a trace that does not contain it.
     const { app, captured } = appWith({ tracing: options });
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
-    const span = exporter.getFinishedSpans().find((s) => s.name === 'GET /api/cuenta/ping');
+    const span = exporter.getFinishedSpans().find((s) => s.name === 'GET /api/accounts/ping');
     expect(captured.logs[0]?.['trace_id']).toBe(span?.spanContext().traceId);
   });
 
@@ -162,9 +162,9 @@ describe('with TracingOptions', () => {
     it('is emitted on lines logged after the span exists', async () => {
       const { app, captured } = appWith({ tracing: options });
 
-      await supertest(app).get('/api/cuenta/ping');
+      await supertest(app).get('/api/accounts/ping');
 
-      const span = exporter.getFinishedSpans().find((s) => s.name === 'GET /api/cuenta/ping');
+      const span = exporter.getFinishedSpans().find((s) => s.name === 'GET /api/accounts/ping');
       expect(lineWithMsg(captured.logs, 'request completed')?.['span_id']).toBe(
         span?.spanContext().spanId,
       );
@@ -175,7 +175,7 @@ describe('with TracingOptions', () => {
       // span's active scope, so the ambient span is still there to read.
       const { app, captured } = appWith({ tracing: options });
 
-      await supertest(app).get('/api/cuenta/ping');
+      await supertest(app).get('/api/accounts/ping');
 
       const completed = lineWithMsg(captured.logs, 'request completed');
       expect(completed?.['duration_ms']).toBeDefined();
@@ -186,7 +186,7 @@ describe('with TracingOptions', () => {
       // A limit the earlier design accepted as inevitable and the reversal removed.
       const { app, captured } = appWith({ tracing: options });
 
-      await supertest(app).get('/api/cuenta/ping');
+      await supertest(app).get('/api/accounts/ping');
 
       const received = lineWithMsg(captured.logs, 'request received');
       expect(received?.['span_id']).toBeDefined();
@@ -201,7 +201,7 @@ describe('the platform correlation field', () => {
     // vendor-specific.
     const { app, captured } = appWith({ tracing: options });
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
     expect(Object.keys(captured.logs[0] ?? {}).some((key) => key.includes('googleapis'))).toBe(
       false,
@@ -219,7 +219,7 @@ describe('the platform correlation field', () => {
       }),
     });
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
     const completed = lineWithMsg(captured.logs, 'request completed');
     expect(completed?.['logging.googleapis.com/trace']).toMatch(
@@ -237,7 +237,7 @@ describe('the platform correlation field', () => {
       }),
     });
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
     expect(captured.logs[0]).not.toHaveProperty('logging.googleapis.com/trace');
   });

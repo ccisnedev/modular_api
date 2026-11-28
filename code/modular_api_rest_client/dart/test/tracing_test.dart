@@ -11,7 +11,7 @@ import 'package:test/test.dart';
 /// Tests for the outbound client span and header propagation.
 ///
 /// **This is the stage that satisfies G7.** Its
-/// `POST /api/cuenta/get-account-detail` performs no database work at all — it is an HTTP
+/// `POST /api/accounts/get-account-detail` performs no database work at all — it is an HTTP
 /// proxy to an upstream `payments` service (runbook D17). The client span is what will show
 /// whether those 8–20 second bursts are spent in the outbound call or before it, which is
 /// the whole diagnostic the tracing work exists to produce.
@@ -73,14 +73,14 @@ void main() {
           operationId: operationId,
           method: 'POST',
           path: operationId,
-          body: {'dni': '12345678'},
+          body: {'document': '12345678'},
         ),
         decoder: (json) => json,
       );
 
   group('with an active server span', () {
     Future<void> withinServerSpan(Future<void> Function() body) async {
-      final serverSpan = tracer.startSpan('POST /api/cuenta/get-account-detail',
+      final serverSpan = tracer.startSpan('POST /api/accounts/get-account-detail',
           kind: SpanKind.server);
       await tracer.withSpanAsync(serverSpan, body);
       serverSpan.end();
@@ -95,7 +95,7 @@ void main() {
     test('the client span is kind=client and a child of the server span', () async {
       await withinServerSpan(() async => call(clientFor()));
 
-      final server = spans.findSpanByName('POST /api/cuenta/get-account-detail')!;
+      final server = spans.findSpanByName('POST /api/accounts/get-account-detail')!;
       final client = spans.findSpanByName('POST get-account-detail')!;
 
       expect(client.kind, equals(SpanKind.client));
@@ -174,7 +174,7 @@ void main() {
       // ordered inside its parent — the number itself is production's to report.
       await withinServerSpan(() async => call(clientFor()));
 
-      final server = spans.findSpanByName('POST /api/cuenta/get-account-detail')!;
+      final server = spans.findSpanByName('POST /api/accounts/get-account-detail')!;
       final client = spans.findSpanByName('POST get-account-detail')!;
 
       expect(client.endTime, isNotNull);

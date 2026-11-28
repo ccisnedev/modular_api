@@ -30,7 +30,7 @@
     "wrappedFailureCode": "wrapped_timeout"
   },
   "command": {
-    "procedureName": "fn_eliminar_foto",
+    "procedureName": "fn_delete_photo",
     "inputParameter": {
       "name": "id",
       "value": 42,

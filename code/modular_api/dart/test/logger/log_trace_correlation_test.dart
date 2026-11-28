@@ -69,7 +69,7 @@ void main() {
     });
 
     await handler(
-      Request('GET', Uri.parse('http://localhost/api/cuenta/ping'),
+      Request('GET', Uri.parse('http://localhost/api/accounts/ping'),
           headers: headers),
     );
 
@@ -162,7 +162,7 @@ void main() {
       // line points at a trace that does not contain it.
       final logs = await logsFor(tracing: tracingOptions());
 
-      final span = spans.findSpanByName('GET /api/cuenta/ping')!;
+      final span = spans.findSpanByName('GET /api/accounts/ping')!;
       expect(logs.first['trace_id'], equals(span.spanContext.traceId.hexString));
     });
 
@@ -170,7 +170,7 @@ void main() {
       test('is emitted on lines logged after the span exists', () async {
         final logs = await logsFor(tracing: tracingOptions());
 
-        final span = spans.findSpanByName('GET /api/cuenta/ping')!;
+        final span = spans.findSpanByName('GET /api/accounts/ping')!;
         final completed = logs.firstWhere((log) => log['msg'] == 'request completed');
 
         expect(completed['span_id'], equals(span.spanContext.spanId.hexString));
@@ -237,7 +237,7 @@ void main() {
           )
           .addHandler((Request request) async => Response.ok(''));
 
-      await handler(Request('GET', Uri.parse('http://localhost/api/cuenta/ping')));
+      await handler(Request('GET', Uri.parse('http://localhost/api/accounts/ping')));
 
       final logs = sink
           .toString()
@@ -273,7 +273,7 @@ void main() {
           )
           .addHandler((Request request) async => Response.ok(''));
 
-      await handler(Request('GET', Uri.parse('http://localhost/api/cuenta/ping')));
+      await handler(Request('GET', Uri.parse('http://localhost/api/accounts/ping')));
 
       final logs = sink
           .toString()

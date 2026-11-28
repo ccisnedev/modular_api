@@ -15,57 +15,57 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { UseCaseException } from '@macss/modular-api';
 
 // --- Fakes -------------------------------------------------------
-class FakeImcRepository implements ImcRepository {
-  registros: Array<{ id: string; imc: number; categoria: string }> = [];
+class FakeBmiRepository implements BmiRepository {
+  records: Array<{ id: string; bmi: number; category: string }> = [];
 
-  async guardarResultado(params: {
-    peso: number;
-    altura: number;
-    imc: number;
-    categoria: string;
+  async saveResult(params: {
+    weight: number;
+    height: number;
+    bmi: number;
+    category: string;
   }): Promise<string> {
-    const id = `test_${this.registros.length + 1}`;
-    this.registros.push({ id, imc: params.imc, categoria: params.categoria });
+    const id = `test_${this.records.length + 1}`;
+    this.records.push({ id, bmi: params.bmi, category: params.category });
     return id;
   }
 }
 
-class FakeFailingRepo implements ImcRepository {
-  async guardarResultado(): Promise<string> {
+class FakeFailingRepo implements BmiRepository {
+  async saveResult(): Promise<string> {
     throw new Error('DB unavailable');
   }
 }
 
 // --- Tests -------------------------------------------------------
-describe('CalcularImc', () => {
-  let fakeRepo: FakeImcRepository;
+describe('CalculateBmi', () => {
+  let fakeRepo: FakeBmiRepository;
 
   beforeEach(() => {
-    fakeRepo = new FakeImcRepository();
+    fakeRepo = new FakeBmiRepository();
   });
 
-  it('computes IMC correctly', async () => {
+  it('computes BMI correctly', async () => {
     // Inject the fake directly through the constructor
-    const usecase = new CalcularImc(new CalcularImcInput(70.0, 1.75), { repository: fakeRepo });
+    const usecase = new CalculateBmi(new CalculateBmiInput(70.0, 1.75), { repository: fakeRepo });
 
     expect(usecase.validate()).toBeNull();
 
     const output = await usecase.execute();
 
-    expect(output.imc).toBeCloseTo(22.86, 1);
-    expect(output.categoria).toBe('Normal');
-    expect(fakeRepo.registros).toHaveLength(1);
-    expect(fakeRepo.registros[0].categoria).toBe('Normal');
+    expect(output.bmi).toBeCloseTo(22.86, 1);
+    expect(output.category).toBe('Normal');
+    expect(fakeRepo.records).toHaveLength(1);
+    expect(fakeRepo.records[0].category).toBe('Normal');
   });
 
   it('rejects negative weight', () => {
-    const usecase = new CalcularImc(new CalcularImcInput(-5.0, 1.75), { repository: fakeRepo });
+    const usecase = new CalculateBmi(new CalculateBmiInput(-5.0, 1.75), { repository: fakeRepo });
 
-    expect(usecase.validate()).toContain('positivo');
+    expect(usecase.validate()).toContain('positive');
   });
 
   it('throws UseCaseException when the repo fails', async () => {
-    const usecase = new CalcularImc(new CalcularImcInput(70.0, 1.75), {
+    const usecase = new CalculateBmi(new CalculateBmiInput(70.0, 1.75), {
       repository: new FakeFailingRepo(),
     });
 
@@ -91,13 +91,13 @@ When you intentionally want to test against real infrastructure, call
 
 ```ts
 it('integration — persists to real DB', async () => {
-  const usecase = CalcularImc.fromJson({ peso: 70.0, altura: 1.75 });
+  const usecase = CalculateBmi.fromJson({ weight: 70.0, height: 1.75 });
 
   expect(usecase.validate()).toBeNull();
 
   const output = await usecase.execute();
 
-  expect(output.imc).toBeCloseTo(22.86, 1);
+  expect(output.bmi).toBeCloseTo(22.86, 1);
 });
 ```
 

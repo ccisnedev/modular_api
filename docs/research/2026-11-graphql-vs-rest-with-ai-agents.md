@@ -1,228 +1,228 @@
-# GraphQL frente a REST en un framework de APIs cuando agentes de IA escriben casi todo el código
+# GraphQL versus REST in an API framework when AI agents write almost all the code
 
 ## Abstract
 
-Se investiga si las ventajas clásicas de GraphQL sobre REST siguen siendo relevantes para `modular_api` cuando agentes de IA escriben más del 99 % del código y crear un endpoint cuesta casi cero. Se aplicó un protocolo de cinco etapas sobre fuentes primarias (OWASP, graphql.org, documentación de MCP y de Anthropic), encuestas (Postman) y ensayos de practicantes, con sesgo de proveedor explicitado (Apollo, WunderGraph, ChilliCream, Hasura). Conclusiones principales: (1) la ventaja de "autonomía del frontend" pierde casi todo su peso cuando el costo marginal de un endpoint tiende a cero, aunque no desaparece del todo (el costo que queda es de revisión, contrato y mantenimiento, no de escritura); (2) las ventajas que sobreviven son el contrato tipado con introspección y la evolución de esquema por campo, y ambas se pueden obtener con OpenAPI más codegen a menor superficie de ataque; (3) los costos de GraphQL (DoS por consultas, autorización por campo, N+1) no bajan con IA y aumentan si el esquema se genera directo desde tablas; (4) para agentes como consumidores, la evidencia disponible es débil y mayormente de proveedores; la guía de Anthropic favorece herramientas pequeñas orientadas a tareas, no envolturas de la API completa; (5) recomendación: congelar el runtime GraphQL en el core (sin inversión nueva), con un plan de extracción a paquete opcional si aparece un consumidor real. Confianza global: media.
+This report investigates whether the classic advantages of GraphQL over REST are still relevant for `modular_api` when AI agents write more than 99 % of the code and creating an endpoint costs almost nothing. A five-stage protocol was applied to primary sources (OWASP, graphql.org, MCP and Anthropic documentation), surveys (Postman) and practitioner essays, with vendor bias made explicit (Apollo, WunderGraph, ChilliCream, Hasura). Main conclusions: (1) the "frontend autonomy" advantage loses almost all of its weight when the marginal cost of an endpoint tends to zero, although it does not disappear entirely (the remaining cost is review, contract and maintenance, not writing); (2) the advantages that survive are the typed contract with introspection and per-field schema evolution, and both can be obtained with OpenAPI plus codegen at a smaller attack surface; (3) the costs of GraphQL (query-based DoS, per-field authorization, N+1) do not go down with AI and increase if the schema is generated directly from tables; (4) for agents as consumers, the available evidence is weak and mostly from vendors; Anthropic's guidance favors small, task-oriented tools over wrappers of the whole API; (5) recommendation: freeze the GraphQL runtime in the core (no new investment), with a plan to extract it into an optional package if a real consumer appears. Overall confidence: medium.
 
 ## Research Question
 
-¿Qué ventajas reales tiene GraphQL frente a REST para un framework de APIs, y siguen siendo ventajas cuando agentes de IA escriben más del 99 % del código (un agente puede crear un endpoint REST o caso de uso nuevo a costo casi cero)?
+What real advantages does GraphQL have over REST for an API framework, and do they remain advantages when AI agents write more than 99 % of the code (an agent can create a new REST endpoint or use case at almost zero cost)?
 
-Subpreguntas: (a) ventajas clásicas; (b) costos, en particular GraphQL autogenerado sobre tablas frente a casos de uso de dominio; (c) evidencia de industria 2023-2026; (d) ángulo de agentes de IA; (e) recomendación para un proyecto mantenido por una sola persona.
+Sub-questions: (a) classic advantages; (b) costs, in particular GraphQL auto-generated over tables versus domain use cases; (c) industry evidence 2023-2026; (d) the AI-agent angle; (e) recommendation for a project maintained by a single person.
 
 ## Scope and Constraints
 
-- Contexto: `modular_api` (Dart, TypeScript, Python), casos de uso REST con DTOs tipados y OpenAPI automático, más un runtime GraphQL opcional de solo lectura generado desde un catálogo (SQL Server y PostgreSQL), con límites de profundidad, complejidad y paginación e introspección desactivada por defecto. El runtime GraphQL es experimental y su uso actual es mínimo.
-- Dentro del alcance: ventajas y costos generales de GraphQL, evidencia 2023-2026, uso por agentes de IA, decisión de producto.
-- Fuera de alcance: rendimiento medido del runtime propio, benchmarks propios, revisión del código del repositorio, comparación detallada de librerías de servidor GraphQL, suscripciones y mutaciones (el runtime es de solo lectura).
-- Restricciones: investigación solo web, fecha de corte 2026-11-28. Las afirmaciones se atribuyen a la fuente; los hechos se separan de las interpretaciones.
-- Criterios de éxito de la investigación: cada conclusión con evidencia atribuida, sesgos de proveedor señalados, nivel de confianza por conclusión y criterios explícitos que cambiarían la decisión.
+- Context: `modular_api` (Dart, TypeScript, Python), REST use cases with typed DTOs and automatic OpenAPI, plus an optional read-only GraphQL runtime generated from a catalog (SQL Server and PostgreSQL), with depth, complexity and pagination limits and introspection disabled by default. The GraphQL runtime is experimental and its current use is minimal.
+- In scope: general advantages and costs of GraphQL, 2023-2026 evidence, use by AI agents, product decision.
+- Out of scope: measured performance of the project's own runtime, own benchmarks, review of the repository code, detailed comparison of GraphQL server libraries, subscriptions and mutations (the runtime is read-only).
+- Constraints: web-only research, cutoff date 2026-11-28. Claims are attributed to the source; facts are separated from interpretations.
+- Success criteria of the research: every conclusion backed by attributed evidence, vendor biases flagged, a confidence level per conclusion, and explicit criteria that would change the decision.
 
 ## Method (Staged Protocol)
 
-Se siguió el protocolo en orden: Etapa 1 encuadre del problema; Etapa 2 descubrimiento de fuentes diversas (especificaciones y documentación oficial, OWASP, encuestas, ensayos de practicantes, blogs de proveedores); Etapa 3 triaje con puntuación de relevancia, credibilidad, recencia y tipo de evidencia; Etapa 4 extracción de afirmaciones con atribución, separando hecho de interpretación; Etapa 5 síntesis, acuerdos y conflictos, confianza y límites. Se usaron búsquedas web y recuperación de páginas; varias páginas se leyeron completas y otras solo por resultados de búsqueda (se marca en Limitations). Las citas textuales se limitan a menos de 15 palabras.
+The protocol was followed in order: Stage 1 problem framing; Stage 2 discovery of diverse sources (official specifications and documentation, OWASP, surveys, practitioner essays, vendor blogs); Stage 3 triage scored for relevance, credibility, recency and evidence type; Stage 4 extraction of claims with attribution, separating fact from interpretation; Stage 5 synthesis, agreements and conflicts, confidence and limits. Web searches and page retrieval were used; several pages were read in full and others only through search results (flagged in Limitations). Verbatim quotes are limited to fewer than 15 words.
 
 ## Findings by Stage
 
 ### Stage 1 - Problem Framing
 
-**Pregunta normalizada.** El valor de GraphQL como superficie de lectura en un framework de APIs, evaluado cuando (i) el costo de escribir y mantener un endpoint nuevo es casi cero y (ii) los consumidores pueden ser humanos (frontends) o agentes (MCP, tool use).
+**Normalized question.** The value of GraphQL as a read surface in an API framework, evaluated when (i) the cost of writing and maintaining a new endpoint is almost zero and (ii) consumers can be humans (frontends) or agents (MCP, tool use).
 
-**Racional declarado del mantenedor.** (1) GraphQL da orden y estructura; (2) el frontend puede evolucionar sus lecturas sin cambios permanentes en el backend. El punto (2) es la hipótesis bajo prueba.
+**Maintainer's stated rationale.** (1) GraphQL gives order and structure; (2) the frontend can evolve its reads without permanent changes in the backend. Point (2) is the hypothesis under test.
 
-**Hipótesis operativas.**
-- H1: la autonomía del frontend es la ventaja más dependiente del costo humano de escribir endpoints y se erosiona con agentes.
-- H2: los costos de seguridad y operación de GraphQL son independientes de quién escribe el código.
-- H3: un esquema tipado e introspectable es útil a agentes, pero la forma óptima para agentes son herramientas estrechas por tarea.
-- H4: sin consumidor real, mantener el runtime en el core es costo sin retorno.
+**Operational hypotheses.**
+- H1: frontend autonomy is the advantage most dependent on the human cost of writing endpoints and is eroded by agents.
+- H2: the security and operational costs of GraphQL are independent of who writes the code.
+- H3: a typed, introspectable schema is useful to agents, but the optimal shape for agents is narrow, per-task tools.
+- H4: without a real consumer, keeping the runtime in the core is cost without return.
 
-**Éxito.** Respuestas con evidencia, sesgos explícitos y criterios de reversión de la decisión.
+**Success.** Answers with evidence, explicit biases and criteria for reversing the decision.
 
 ### Stage 2 - Source Discovery
 
-Se identificaron las siguientes fuentes (clave, tipo, autor, fecha):
+The following sources were identified (key, type, author, date):
 
-| Clave | Título | Tipo | Autor/Organización | Fecha |
+| Key | Title | Type | Author/Organization | Date |
 |---|---|---|---|---|
-| owaspgqlcheat | GraphQL Cheat Sheet | Guía de seguridad | OWASP Cheat Sheet Series | vigente (sin fecha en la página) |
-| owaspwstggql | Testing GraphQL (WSTG) | Guía de pruebas | OWASP | vigente (solo vía resultado de búsqueda) |
-| owaspapi2023bopla | API3:2023 Broken Object Property Level Authorization | Estándar de riesgos | OWASP API Security | 2023 |
-| graphqlorgsecurity | GraphQL Security | Documentación oficial | GraphQL Foundation | vigente |
-| graphqlorgbp | GraphQL Best Practices | Documentación oficial | GraphQL Foundation | vigente |
-| bessey2024over | Why, after 6 years, I'm over GraphQL | Ensayo de practicante | Matt Bessey | 2024-05-24 |
-| willison2024 | Link blog sobre el ensayo de Bessey | Comentario | Simon Willison | 2024-05-30 (solo vía búsqueda) |
-| wundergraph2024wrong | I was wrong about GraphQL | Ensayo de proveedor | Jens Neuse (WunderGraph) | 2024-12-03, act. 2026-05 |
-| brandur2018graphql | Why GraphQL (con actualización 2025) | Ensayo de practicante | Brandur Leach | 2018-06-08, act. 2025-08-03 |
-| postman2025 | 2025 State of the API Report | Encuesta | Postman | 2025-10 |
-| postman2023 | State of the API 2023 | Encuesta | Postman | 2023 (solo cifra vía búsqueda) |
-| anthropic2025tools | Writing effective tools for agents | Guía de ingeniería | Ken Aizawa y colegas, Anthropic | 2025-09-11 |
-| mcpspec | MCP specification, Tools | Especificación | Model Context Protocol | versiones 2025-06-18 a 2026-07-28 (solo vía búsqueda) |
-| apollo2025ops | Every Token Counts: efficient AI agents with GraphQL and Apollo MCP Server | Blog de proveedor | Matt Hawkins (Apollo) | 2025-06-24 |
-| apollo2025schema | Smart schema discovery in Apollo MCP Server | Blog de proveedor | Dale Seo (Apollo) | 2025-09-17 |
-| apollocomm2025 | Large Tool Contexts from Apollo MCP Server? | Foro de comunidad | Usuario anónimo | s/f (solo vía búsqueda) |
-| chillicream2026 | Semantic Introspection | Blog de proveedor | Pascal Senn (ChilliCream) | 2026-04-22 |
-| wundergraph2026agents | GraphQL Is the API Layer AI Agents Actually Need | Blog de proveedor | Jens Neuse (WunderGraph) | 2026-03-20, act. 2026-09 |
-| thoughtworks2025radar | GraphQL as data access pattern for LLMs | Radar tecnológico (Assess) | Thoughtworks | 2025-11-05 |
-| hasuradocs | Hasura permissions | Documentación de proveedor | Hasura | vigente |
-| postgraphilesec | PostGraphile security / best practices | Documentación de proveedor | Graphile | vigente (solo vía búsqueda) |
-| infoqnetflix | Federated GraphQL platform at Netflix | Charla/artículo | InfoQ | 2020-2022 (solo vía búsqueda) |
-| gartnerviaapollo | Predicción Gartner sobre federación (30 % a 2027) | Dato de segunda mano | Gartner citado por Apollo | 2024-2025 (solo vía búsqueda) |
+| owaspgqlcheat | GraphQL Cheat Sheet | Security guide | OWASP Cheat Sheet Series | current (undated page) |
+| owaspwstggql | Testing GraphQL (WSTG) | Testing guide | OWASP | current (search result only) |
+| owaspapi2023bopla | API3:2023 Broken Object Property Level Authorization | Risk standard | OWASP API Security | 2023 |
+| graphqlorgsecurity | GraphQL Security | Official documentation | GraphQL Foundation | current |
+| graphqlorgbp | GraphQL Best Practices | Official documentation | GraphQL Foundation | current |
+| bessey2024over | Why, after 6 years, I'm over GraphQL | Practitioner essay | Matt Bessey | 2024-05-24 |
+| willison2024 | Link blog on Bessey's essay | Commentary | Simon Willison | 2024-05-30 (search only) |
+| wundergraph2024wrong | I was wrong about GraphQL | Vendor essay | Jens Neuse (WunderGraph) | 2024-12-03, upd. 2026-05 |
+| brandur2018graphql | Why GraphQL (with 2025 update) | Practitioner essay | Brandur Leach | 2018-06-08, upd. 2025-08-03 |
+| postman2025 | 2025 State of the API Report | Survey | Postman | 2025-10 |
+| postman2023 | State of the API 2023 | Survey | Postman | 2023 (figure via search only) |
+| anthropic2025tools | Writing effective tools for agents | Engineering guide | Ken Aizawa and colleagues, Anthropic | 2025-09-11 |
+| mcpspec | MCP specification, Tools | Specification | Model Context Protocol | versions 2025-06-18 to 2026-07-28 (search only) |
+| apollo2025ops | Every Token Counts: efficient AI agents with GraphQL and Apollo MCP Server | Vendor blog | Matt Hawkins (Apollo) | 2025-06-24 |
+| apollo2025schema | Smart schema discovery in Apollo MCP Server | Vendor blog | Dale Seo (Apollo) | 2025-09-17 |
+| apollocomm2025 | Large Tool Contexts from Apollo MCP Server? | Community forum | Anonymous user | undated (search only) |
+| chillicream2026 | Semantic Introspection | Vendor blog | Pascal Senn (ChilliCream) | 2026-04-22 |
+| wundergraph2026agents | GraphQL Is the API Layer AI Agents Actually Need | Vendor blog | Jens Neuse (WunderGraph) | 2026-03-20, upd. 2026-09 |
+| thoughtworks2025radar | GraphQL as data access pattern for LLMs | Technology Radar (Assess) | Thoughtworks | 2025-11-05 |
+| hasuradocs | Hasura permissions | Vendor documentation | Hasura | current |
+| postgraphilesec | PostGraphile security / best practices | Vendor documentation | Graphile | current (search only) |
+| infoqnetflix | Federated GraphQL platform at Netflix | Talk/article | InfoQ | 2020-2022 (search only) |
+| gartnerviaapollo | Gartner prediction on federation (30 % by 2027) | Second-hand data | Gartner cited by Apollo | 2024-2025 (search only) |
 
-Se intentó también el trabajo CEUR-WS Vol-4260 paper07 (posible comparación de GraphQL para LLM), pero el PDF no pudo leerse; se descartó (ver Limitations). No se logró obtener datos de State of JS sobre GraphQL ni tRPC.
+The CEUR-WS Vol-4260 paper07 (a possible comparison of GraphQL for LLMs) was also attempted, but the PDF could not be read; it was discarded (see Limitations). State of JS data on GraphQL or tRPC could not be obtained.
 
 ### Stage 3 - Source Triage
 
-Escala 1-5 (R relevancia, C credibilidad, T recencia, E fuerza del tipo de evidencia). Decisión: se usa, se usa con cautela o se descarta.
+Scale 1-5 (R relevance, C credibility, T recency, E strength of evidence type). Decision: used, used with caution, or discarded.
 
-| Clave | R | C | T | E | Decisión y razón |
+| Key | R | C | T | E | Decision and reason |
 |---|---|---|---|---|---|
-| owaspgqlcheat | 5 | 5 | 4 | 4 | Se usa. Fuente de autoridad para mitigaciones de DoS, autorización e introspección. |
-| owaspwstggql | 4 | 5 | 4 | 3 | Se usa con cautela: solo leído por resumen de búsqueda. |
-| owaspapi2023bopla | 5 | 5 | 4 | 4 | Se usa. Base del riesgo de exponer propiedades de un modelo. |
-| graphqlorgsecurity | 5 | 4 | 4 | 4 | Se usa. Fundación del propio estándar; no es neutral a favor, pero admite los riesgos. |
-| graphqlorgbp | 3 | 4 | 4 | 3 | Se usa, página índice con resúmenes de una línea. |
-| bessey2024over | 5 | 3 | 3 | 3 | Se usa. Experiencia de practicante, no estudio; muy citado. |
-| willison2024 | 2 | 4 | 3 | 1 | Solo contexto de recepción; no se cita como evidencia. |
-| wundergraph2024wrong | 4 | 2 | 4 | 2 | Se usa con cautela. Sesgo: vende Cosmo (federación). Valioso porque el proveedor concede límites. |
-| brandur2018graphql | 4 | 4 | 3 | 2 | Se usa. Defensa de GraphQL por un practicante sin producto que vender, con matiz 2025. |
-| postman2025 | 4 | 3 | 5 | 3 | Se usa con cautela. Muestra autoseleccionada de usuarios de Postman; sesgo hacia desarrolladores de API. |
-| postman2023 | 2 | 3 | 2 | 2 | Solo como punto de comparación; cifra leída en resumen de búsqueda. |
-| anthropic2025tools | 5 | 4 | 5 | 3 | Se usa. Fuente primaria sobre diseño de herramientas; no es estudio controlado sobre GraphQL. |
-| mcpspec | 3 | 5 | 5 | 3 | Se usa con cautela: leído por resumen de búsqueda. |
-| apollo2025ops | 4 | 2 | 4 | 2 | Se usa con cautela. Sesgo: Apollo vende GraphOS y MCP Server. Sin análisis de seguridad. |
-| apollo2025schema | 4 | 2 | 4 | 2 | Se usa con cautela. Sin metodología; las cifras son internamente laxas. |
-| apollocomm2025 | 3 | 2 | 4 | 1 | Anécdota de un usuario; solo ilustra el costo de definiciones de herramientas. |
-| chillicream2026 | 4 | 2 | 5 | 2 | Se usa con cautela. Experimento sin método, proveedor con interés. |
-| wundergraph2026agents | 4 | 1 | 5 | 1 | Se usa solo como declaración de postura de proveedor; sin datos independientes. |
-| thoughtworks2025radar | 4 | 4 | 5 | 3 | Se usa. Anillo "Assess": es decir, aún no recomendado como práctica asentada. |
-| hasuradocs | 3 | 3 | 4 | 3 | Se usa para describir el modelo de permisos por rol, tabla y operación. |
-| postgraphilesec | 3 | 3 | 4 | 3 | Se usa con cautela (resumen de búsqueda). |
-| infoqnetflix | 3 | 4 | 2 | 3 | Se usa con cautela para el caso de federación a gran escala. |
-| gartnerviaapollo | 2 | 2 | 4 | 1 | Se descarta como evidencia: cifra de segunda mano relayada por un proveedor, informe original no encontrado. |
-| Artículos de DEV Community con cifras de "State of TypeScript/JS" sobre tRPC | 2 | 1 | 4 | 1 | Descartados: cifras no verificables y errores evidentes (versiones inexistentes). |
-| Cosmic, Hygraph, itechguides, Medium/DZone sobre "REST vs GraphQL para agentes" | 2 | 1 | 4 | 1 | Descartados como evidencia (sesgos opuestos y sin datos); solo se usan para constatar que no hay consenso. |
-| CEUR-WS Vol-4260 paper07 | ? | ? | 5 | ? | No evaluable: PDF ilegible en la recuperación. |
+| owaspgqlcheat | 5 | 5 | 4 | 4 | Used. Authoritative source for DoS, authorization and introspection mitigations. |
+| owaspwstggql | 4 | 5 | 4 | 3 | Used with caution: read only through a search summary. |
+| owaspapi2023bopla | 5 | 5 | 4 | 4 | Used. Basis of the risk of exposing properties of a model. |
+| graphqlorgsecurity | 5 | 4 | 4 | 4 | Used. The standard's own foundation; not neutral in its favor, but it admits the risks. |
+| graphqlorgbp | 3 | 4 | 4 | 3 | Used, index page with one-line summaries. |
+| bessey2024over | 5 | 3 | 3 | 3 | Used. Practitioner experience, not a study; widely cited. |
+| willison2024 | 2 | 4 | 3 | 1 | Reception context only; not cited as evidence. |
+| wundergraph2024wrong | 4 | 2 | 4 | 2 | Used with caution. Bias: sells Cosmo (federation). Valuable because the vendor concedes limits. |
+| brandur2018graphql | 4 | 4 | 3 | 2 | Used. Defense of GraphQL by a practitioner with no product to sell, with a 2025 nuance. |
+| postman2025 | 4 | 3 | 5 | 3 | Used with caution. Self-selected sample of Postman users; bias toward API developers. |
+| postman2023 | 2 | 3 | 2 | 2 | Comparison point only; figure read in a search summary. |
+| anthropic2025tools | 5 | 4 | 5 | 3 | Used. Primary source on tool design; not a controlled study on GraphQL. |
+| mcpspec | 3 | 5 | 5 | 3 | Used with caution: read through a search summary. |
+| apollo2025ops | 4 | 2 | 4 | 2 | Used with caution. Bias: Apollo sells GraphOS and MCP Server. No security analysis. |
+| apollo2025schema | 4 | 2 | 4 | 2 | Used with caution. No methodology; the figures are internally loose. |
+| apollocomm2025 | 3 | 2 | 4 | 1 | Anecdote from one user; only illustrates the cost of tool definitions. |
+| chillicream2026 | 4 | 2 | 5 | 2 | Used with caution. Experiment without method, vendor with an interest. |
+| wundergraph2026agents | 4 | 1 | 5 | 1 | Used only as a statement of vendor position; no independent data. |
+| thoughtworks2025radar | 4 | 4 | 5 | 3 | Used. "Assess" ring: that is, not yet recommended as an established practice. |
+| hasuradocs | 3 | 3 | 4 | 3 | Used to describe the permission model by role, table and operation. |
+| postgraphilesec | 3 | 3 | 4 | 3 | Used with caution (search summary). |
+| infoqnetflix | 3 | 4 | 2 | 3 | Used with caution for the large-scale federation case. |
+| gartnerviaapollo | 2 | 2 | 4 | 1 | Discarded as evidence: second-hand figure relayed by a vendor, original report not found. |
+| DEV Community articles with "State of TypeScript/JS" figures on tRPC | 2 | 1 | 4 | 1 | Discarded: unverifiable figures and obvious errors (nonexistent versions). |
+| Cosmic, Hygraph, itechguides, Medium/DZone on "REST vs GraphQL for agents" | 2 | 1 | 4 | 1 | Discarded as evidence (opposing biases and no data); used only to note that there is no consensus. |
+| CEUR-WS Vol-4260 paper07 | ? | ? | 5 | ? | Not assessable: PDF unreadable on retrieval. |
 
-Sesgos señalados: Apollo, WunderGraph, ChilliCream y Hygraph venden infraestructura GraphQL; Cosmic y Hasura/PostGraphile tienen sus propios intereses (Hasura y PostGraphile venden o promueven la generación desde la base de datos). Postman vende tooling de APIs.
+Biases flagged: Apollo, WunderGraph, ChilliCream and Hygraph sell GraphQL infrastructure; Cosmic and Hasura/PostGraphile have their own interests (Hasura and PostGraphile sell or promote generation from the database). Postman sells API tooling.
 
 ### Stage 4 - Evidence Extraction
 
-**4.1 Ventajas clásicas de GraphQL**
+**4.1 Classic advantages of GraphQL**
 
-- Selección explícita de campos. Hecho (atribuido): el cliente nombra cada campo, sin comodín, lo que reduce carga útil y deja al proveedor observar qué campos se usan [@brandur2018graphql]. Interpretación: es la base de la evolución sin versiones.
-- Evolución sin versiones. La documentación oficial describe diseñar y evolucionar el esquema "sin versiones" [@graphqlorgbp]. Brandur sostiene que con REST el proveedor debe asumir que todo campo está en uso, mientras que con GraphQL se puede deprecar, medir y retirar [@brandur2018graphql]. Matiz: Bessey afirma que GraphQL desaconseja cambios que rompen sin dar herramientas para gestionarlos [@bessey2024over]. Brandur, en su actualización de 2025, dice que hoy lo recomendaría con menos entusiasmo y menciona HTTP/3 con diseño dirigido por SDK como posible mejor compromiso [@brandur2018graphql]. Él mismo admite que GraphQL no es "mejor lo suficiente" que REST (cita parcial) [@brandur2018graphql].
-- Esquema tipado e introspección. Brandur contrasta la introspección nativa con OpenAPI, que es una descripción añadida que a menudo falta o es inexacta porque no está atada a la implementación [@brandur2018graphql]. Interpretación: ese argumento pierde fuerza en un framework como `modular_api`, donde el OpenAPI se genera desde los DTOs tipados del propio código.
-- Bessey valora que GraphQL es autodocumentado y con tipos, y propone para equipos que controlan sus clientes un REST con OpenAPI 3.0+ o un flujo schema-first con TypeSpec [@bessey2024over]. Condiciones que él enumera para esa alternativa: controlar todos los clientes, tres o menos clientes, lenguaje de cliente tipado estáticamente, y más de un lenguaje entre servidor y clientes [@bessey2024over].
-- Round trips y over/under-fetching. Brandur menciona recorrer el grafo en una sola petición y cita la expansión de objetos de Stripe como solución REST equivalente [@brandur2018graphql]. Bessey cuestiona que una sola consulta supere a peticiones paralelas con HTTP/2 [@bessey2024over].
-- Federación. WunderGraph (proveedor) afirma que el valor principal de GraphQL es habilitar federación y colaboración entre equipos, no rendimiento ni DX, y recomienda tRPC para monolitos de un equipo y REST para APIs públicas [@wundergraph2024wrong]. Netflix reporta GraphQL federado como estándar para más de 1000 ingenieros según resumen de InfoQ (leído solo vía búsqueda) [@infoqnetflix]. Interpretación: la federación es una ventaja organizacional de muchos equipos; no aplica a un proyecto de una sola persona con un backend.
+- Explicit field selection. Fact (attributed): the client names every field, with no wildcard, which reduces payload and lets the provider observe which fields are used [@brandur2018graphql]. Interpretation: this is the basis of versionless evolution.
+- Versionless evolution. The official documentation describes designing and evolving the schema "without versions" [@graphqlorgbp]. Brandur argues that with REST the provider must assume every field is in use, whereas with GraphQL one can deprecate, measure and retire [@brandur2018graphql]. Nuance: Bessey claims that GraphQL discourages breaking changes without giving tools to manage them [@bessey2024over]. Brandur, in his 2025 update, says he would recommend it with less enthusiasm today and mentions HTTP/3 with SDK-driven design as a possibly better compromise [@brandur2018graphql]. He himself admits that GraphQL is not "better enough" than REST (partial quote) [@brandur2018graphql].
+- Typed schema and introspection. Brandur contrasts native introspection with OpenAPI, which is an added description that is often missing or inaccurate because it is not tied to the implementation [@brandur2018graphql]. Interpretation: that argument loses force in a framework like `modular_api`, where OpenAPI is generated from the code's own typed DTOs.
+- Bessey values that GraphQL is self-documenting and typed, and proposes for teams that control their clients a REST with OpenAPI 3.0+ or a schema-first flow with TypeSpec [@bessey2024over]. Conditions he lists for that alternative: controlling all clients, three or fewer clients, a statically typed client language, and more than one language across server and clients [@bessey2024over].
+- Round trips and over/under-fetching. Brandur mentions traversing the graph in a single request and cites Stripe's object expansion as the equivalent REST solution [@brandur2018graphql]. Bessey questions whether a single query beats parallel requests over HTTP/2 [@bessey2024over].
+- Federation. WunderGraph (a vendor) claims that the main value of GraphQL is enabling federation and collaboration between teams, not performance or DX, and recommends tRPC for single-team monoliths and REST for public APIs [@wundergraph2024wrong]. Netflix reports federated GraphQL as the standard for more than 1000 engineers according to an InfoQ summary (read only via search) [@infoqnetflix]. Interpretation: federation is an organizational advantage for many teams; it does not apply to a single-person project with one backend.
 
-**4.2 Costos**
+**4.2 Costs**
 
-- Superficie de DoS. OWASP recomienda limitar profundidad y cantidad, paginar, timeouts a nivel de aplicación, análisis de costo (señalando que es complejo y puede no ser necesario), rate limiting consciente de GraphQL, batching y límites de recursos [@owaspgqlcheat]. La documentación oficial agrega que contar peticiones es mala medida de carga porque el cliente elige los campos [@graphqlorgsecurity]. Bessey reporta una consulta de introspección de unos 128 bytes que devolvió megabytes y tardó unos 10 segundos [@bessey2024over]. Hecho: el runtime de `modular_api` ya incluye topes de profundidad, complejidad y límite, coherentes con estas guías (dato del contexto del usuario, no de las fuentes).
-- Introspección. OWASP: desactivarla y GraphiQL en producción o restringirlos a roles, y considerar apagar sugerencias "did you mean" [@owaspgqlcheat]. La Fundación la califica de "seguridad por oscuridad" (cita parcial) y útil solo dentro de una estrategia amplia [@graphqlorgsecurity]. WSTG añade que desactivar la introspección no basta si las sugerencias de campo siguen activas (leído vía búsqueda) [@owaspwstggql].
-- Autorización por campo. OWASP exige verificar autorización por cada objeto pedido por ID (BOLA), por campo en lectura, y revisar los campos `node`/`nodes` [@owaspgqlcheat]. Bessey sostiene que los chequeos por campo con contexto son una tarea mucho mayor que los chequeos por endpoint en REST, y que las comprobaciones por elemento fueron "la mayor fuente de problemas de rendimiento" de su equipo (cita parcial) [@bessey2024over]. La guía oficial recomienda delegar la autorización a la capa de lógica de negocio [@graphqlorgbp].
-- N+1. Bessey describe resolvers anidados que repiten consultas y el patrón DataLoader, y un segundo N+1 por autorización [@bessey2024over]. OWASP menciona DataLoader como mitigación [@owaspgqlcheat]. Interpretación: en un runtime que compila GraphQL a SQL (como el de `modular_api`) el N+1 clásico se evita por diseño, pero el costo se traslada a la complejidad del compilador SQL (dato de contexto, no de fuentes).
-- Caché HTTP. Bessey afirma que el caché HTTP rara vez es problema en SaaS por datos específicos de usuario [@bessey2024over]. WunderGraph acepta persisted queries por GET con caché de borde como solución [@wundergraph2024wrong]. Thoughtworks mantiene el caché y el versionado como desafíos estándar [@thoughtworks2025radar].
-- Semántica de errores y tooling. Bessey se queja de que los errores quedan enterrados en el JSON y de la fricción con códigos HTTP [@bessey2024over]. Hecho de contexto: GraphQL devuelve habitualmente 200 con arreglo de errores (no verificado con fuente primaria en esta investigación).
-- Acoplamiento y lógica en el transporte. Bessey: en bases maduras, autorización, DataLoaders y conexiones personalizadas llevan lógica de negocio a la capa de transporte y obligan a pruebas de integración [@bessey2024over].
-- Concesión de proveedor. WunderGraph ya considera que GraphQL monolítico no vale la complejidad añadida [@wundergraph2024wrong]. Es una afirmación contra su propio interés comercial parcial, por lo que tiene peso adicional.
+- DoS surface. OWASP recommends limiting depth and amount, paginating, application-level timeouts, cost analysis (noting that it is complex and may not be necessary), GraphQL-aware rate limiting, batching and resource limits [@owaspgqlcheat]. The official documentation adds that counting requests is a poor measure of load because the client chooses the fields [@graphqlorgsecurity]. Bessey reports an introspection query of about 128 bytes that returned megabytes and took about 10 seconds [@bessey2024over]. Fact: the `modular_api` runtime already includes depth, complexity and limit caps, consistent with these guides (data from the user's context, not from the sources).
+- Introspection. OWASP: disable it and GraphiQL in production or restrict them to roles, and consider turning off "did you mean" suggestions [@owaspgqlcheat]. The Foundation calls it "security through obscurity" (partial quote) and useful only within a broad strategy [@graphqlorgsecurity]. WSTG adds that disabling introspection is not enough if field suggestions remain active (read via search) [@owaspwstggql].
+- Per-field authorization. OWASP requires checking authorization for each object requested by ID (BOLA), per field on read, and reviewing `node`/`nodes` fields [@owaspgqlcheat]. Bessey argues that per-field checks with context are a much larger task than per-endpoint checks in REST, and that per-item checks were "the largest source of performance problems" for his team (partial quote) [@bessey2024over]. The official guide recommends delegating authorization to the business logic layer [@graphqlorgbp].
+- N+1. Bessey describes nested resolvers that repeat queries and the DataLoader pattern, and a second N+1 caused by authorization [@bessey2024over]. OWASP mentions DataLoader as a mitigation [@owaspgqlcheat]. Interpretation: in a runtime that compiles GraphQL to SQL (like that of `modular_api`) the classic N+1 is avoided by design, but the cost moves to the complexity of the SQL compiler (context data, not from sources).
+- HTTP caching. Bessey claims that HTTP caching is rarely a problem in SaaS because of user-specific data [@bessey2024over]. WunderGraph accepts persisted queries over GET with edge caching as a solution [@wundergraph2024wrong]. Thoughtworks keeps caching and versioning as standard challenges [@thoughtworks2025radar].
+- Error semantics and tooling. Bessey complains that errors are buried in the JSON and about friction with HTTP status codes [@bessey2024over]. Context fact: GraphQL commonly returns 200 with an array of errors (not verified against a primary source in this research).
+- Coupling and logic in the transport. Bessey: in mature codebases, authorization, DataLoaders and custom connections bring business logic into the transport layer and force integration tests [@bessey2024over].
+- Vendor concession. WunderGraph now considers that monolithic GraphQL is not worth the added complexity [@wundergraph2024wrong]. This is a claim against its own partial commercial interest, so it carries additional weight.
 
-**4.3 GraphQL autogenerado sobre tablas frente a casos de uso**
+**4.3 Auto-generated GraphQL over tables versus use cases**
 
-- OWASP API3:2023 define como riesgo exponer propiedades sensibles de un objeto o permitir modificarlas, y aconseja evitar métodos genéricos tipo `to_json` y seleccionar explícitamente las propiedades a devolver [@owaspapi2023bopla]. Interpretación: un esquema derivado de tablas es el caso extremo de "devolver todo lo que el modelo tenga" salvo que un catálogo de metadatos lo restrinja, que es justamente lo que hace el archivo de metadatos de `modular_api`; la mitigación existe pero es una lista de permitidos que hay que mantener.
-- Hasura aplica permisos por tabla, rol y operación, con reglas de fila booleanas y de columna [@hasuradocs]. PostGraphile recomienda RLS en todas las tablas expuestas porque sin RLS el acceso es implícitamente abierto (leído vía búsqueda) [@postgraphilesec]. Interpretación: ambos mueven la autorización al nivel de datos; en SQL Server, en entornos regulados, la política de filas equivalente exige diseño adicional que el runtime propio debería proveer.
-- No se encontró en esta investigación una fuente independiente y sólida que critique directamente "el esquema de BD como contrato de API". Es una inferencia a partir de OWASP API3 y del acoplamiento descrito por Bessey, no un hallazgo documentado (ver Limitations).
-- Reglas de negocio. Interpretación: un compilador a SQL de solo lectura no ejecuta invariantes de dominio; solo sirve para lecturas donde la regla se expresa como filtro o columna visible. Una lectura que requiere cálculo de dominio (saldo disponible, estado derivado) pertenece a un caso de uso.
+- OWASP API3:2023 defines as a risk exposing sensitive properties of an object or allowing them to be modified, and advises avoiding generic methods such as `to_json` and explicitly selecting the properties to return [@owaspapi2023bopla]. Interpretation: a table-derived schema is the extreme case of "return everything the model has" unless a metadata catalog restricts it, which is exactly what the `modular_api` metadata file does; the mitigation exists but is an allowlist that must be maintained.
+- Hasura applies permissions per table, role and operation, with boolean row rules and column rules [@hasuradocs]. PostGraphile recommends RLS on all exposed tables because without RLS access is implicitly open (read via search) [@postgraphilesec]. Interpretation: both move authorization to the data level; in SQL Server, in regulated environments, the equivalent row policy requires additional design that the project's own runtime should provide.
+- No independent, solid source directly criticizing "the DB schema as API contract" was found in this research. It is an inference from OWASP API3 and the coupling described by Bessey, not a documented finding (see Limitations).
+- Business rules. Interpretation: a read-only SQL compiler does not execute domain invariants; it is only suitable for reads where the rule is expressed as a filter or visible column. A read that requires domain computation (available balance, derived state) belongs in a use case.
 
-**4.4 Evidencia de industria 2023-2026**
+**4.4 Industry evidence 2023-2026**
 
-- Postman 2025: REST 93 %, webhooks 50 %, WebSockets 35 %, GraphQL 33 % de los encuestados [@postman2025]. La edición 2023 daba 29 % para GraphQL (cifra vía búsqueda) [@postman2023]. Interpretación: GraphQL se mantiene como minoría estable y creciente levemente; no hay señal de abandono masivo ni de sustitución de REST. La muestra es de usuarios de Postman.
-- Postman 2025 sobre agentes: 24 % diseña APIs pensando en agentes (13 % por igual, 7 % principalmente, 5 % en transición), 60 % principalmente para humanos, 16 % no lo ha considerado; 51 % cita llamadas excesivas o no autorizadas de agentes como principal preocupación de seguridad; 10 % usa MCP regularmente [@postman2025].
-- Bessey (2024) es el ensayo más citado contra GraphQL; Willison lo resume como una colección de críticas conocidas más un problema nuevo (leído vía búsqueda) [@willison2024]. Respuestas matizadas coinciden en que el valor está en la federación [@wundergraph2024wrong].
-- Alternativas tRPC y RPC tipado: las comparaciones encontradas son blogs de calidad baja y con cifras no verificables, por lo que no se usan como evidencia de adopción. Se registra solo la tesis repetida: tRPC infiere tipos de TypeScript y está limitado a TypeScript, mientras que REST y GraphQL siguen siendo la respuesta para APIs públicas o multilenguaje (síntesis de resultados de búsqueda, no citada como fuente).
-- Federación a gran escala (Netflix, Expedia, Airbnb) está documentada por charlas y blogs, parte de ellos de proveedores [@infoqnetflix]. La predicción Gartner relayada por Apollo no se usa [@gartnerviaapollo].
+- Postman 2025: REST 93 %, webhooks 50 %, WebSockets 35 %, GraphQL 33 % of respondents [@postman2025]. The 2023 edition gave 29 % for GraphQL (figure via search) [@postman2023]. Interpretation: GraphQL remains a stable and slightly growing minority; there is no sign of mass abandonment or of replacing REST. The sample is Postman users.
+- Postman 2025 on agents: 24 % design APIs with agents in mind (13 % equally, 7 % primarily, 5 % in transition), 60 % primarily for humans, 16 % have not considered it; 51 % cite excessive or unauthorized agent calls as the main security concern; 10 % use MCP regularly [@postman2025].
+- Bessey (2024) is the most cited essay against GraphQL; Willison summarizes it as a collection of known criticisms plus one new problem (read via search) [@willison2024]. Nuanced responses agree that the value lies in federation [@wundergraph2024wrong].
+- tRPC and typed RPC alternatives: the comparisons found are low-quality blogs with unverifiable figures, so they are not used as evidence of adoption. Only the repeated thesis is recorded: tRPC infers TypeScript types and is limited to TypeScript, whereas REST and GraphQL remain the answer for public or multi-language APIs (synthesis of search results, not cited as a source).
+- Large-scale federation (Netflix, Expedia, Airbnb) is documented by talks and blogs, some of them from vendors [@infoqnetflix]. The Gartner prediction relayed by Apollo is not used [@gartnerviaapollo].
 
-**4.5 Ángulo de agentes de IA**
+**4.5 AI-agent angle**
 
-- Guía de Anthropic: consolidar herramientas alrededor de flujos de trabajo en lugar de exponer list/read/create sueltos; no envolver cada endpoint de la API; priorizar eficiencia de tokens con paginación, filtros y truncado; nombres claros; control del formato de respuesta [@anthropic2025tools]. Interpretación: esto favorece herramientas estrechas orientadas a tarea sobre una superficie genérica de consulta.
-- MCP: las herramientas se describen con `inputSchema` y `outputSchema` en JSON Schema 2020-12 y anotaciones de comportamiento (solo lectura, destructivo, idempotente), con separación entre errores de protocolo y de ejecución (leído vía búsqueda) [@mcpspec]. Interpretación: el contrato nativo para agentes es JSON Schema, que es también lo que OpenAPI 3.1 usa; un caso de uso con DTOs tipados se mapea casi directamente a una herramienta MCP.
-- Apollo ofrece un MCP Server que convierte operaciones GraphQL predefinidas en herramientas ("la operación es la definición de la herramienta", cita parcial), con variables ocultas al LLM [@apollo2025ops]. Esto es en la práctica el modelo "herramienta estrecha por tarea" con GraphQL como mecanismo de implementación, no el modelo "agente que arma consultas libres". Apollo también ofrece herramientas de introspección para exploración dinámica, y recomienda según resúmenes combinar operaciones predefinidas para escrituras e introspección para lecturas (vía búsqueda). El artículo de junio de 2025 no trata seguridad [@apollo2025ops].
-- Costo de contexto de la introspección: Apollo admite que la introspección tradicional puede consumir porciones significativas del contexto y propone búsqueda semántica y minificación, con cifras (36 a 56 % menos tokens implícito; 5000-9500 frente a 3200-5300 tokens) sin metodología [@apollo2025schema]. Un usuario reportó definiciones de herramientas de 31 657 tokens con 8 operaciones y un esquema de unas 9000 líneas [@apollocomm2025]. Interpretación: el costo de contexto es real y está reconocido por los propios proveedores.
-- ChilliCream: en un experimento sin método publicado, descubrir la API costó 665 564 tokens con OpenAPI, 133 441 con esquema GraphQL y 59 067 con introspección semántica [@chillicream2026]. Interpretación: no se conoce el tamaño del OpenAPI usado ni la tarea; el resultado dice más sobre el tamaño del documento OpenAPI completo que sobre el protocolo, y un OpenAPI filtrado a las operaciones necesarias cambiaría la comparación. No se midió éxito de tarea.
-- WunderGraph argumenta que los agentes sufren más el over-fetching y que envolver muchos endpoints REST como herramientas MCP reproduce una lista plana, pero no aporta datos independientes [@wundergraph2026agents].
-- Thoughtworks (Assess, noviembre de 2025): GraphQL como capa de acceso a datos uniforme para LLM, punto medio gobernado entre REST y SQL, con la salvedad de que depende de esquemas bien nombrados, aumenta la exposición a DoS y mantiene los problemas de caché y versionado [@thoughtworks2025radar]. Es la fuente más equilibrada de la sección, aunque sigue siendo una posición de radar y no una medición.
-- Postman: 51 % de preocupación por llamadas excesivas de agentes [@postman2025]. Interpretación: un agente que compone consultas libres sobre un esquema amplio amplifica precisamente el riesgo de consultas costosas que OWASP describe [@owaspgqlcheat].
+- Anthropic guidance: consolidate tools around workflows instead of exposing loose list/read/create; do not wrap every API endpoint; prioritize token efficiency with pagination, filters and truncation; clear names; control of the response format [@anthropic2025tools]. Interpretation: this favors narrow, task-oriented tools over a generic query surface.
+- MCP: tools are described with `inputSchema` and `outputSchema` in JSON Schema 2020-12 and behavior annotations (read-only, destructive, idempotent), with a separation between protocol errors and execution errors (read via search) [@mcpspec]. Interpretation: the native contract for agents is JSON Schema, which is also what OpenAPI 3.1 uses; a use case with typed DTOs maps almost directly to an MCP tool.
+- Apollo offers an MCP Server that turns predefined GraphQL operations into tools ("the operation is the tool definition", partial quote), with variables hidden from the LLM [@apollo2025ops]. In practice this is the "narrow tool per task" model with GraphQL as the implementation mechanism, not the "agent that builds free-form queries" model. Apollo also offers introspection tools for dynamic exploration, and according to summaries recommends combining predefined operations for writes with introspection for reads (via search). The June 2025 article does not address security [@apollo2025ops].
+- Context cost of introspection: Apollo admits that traditional introspection can consume significant portions of the context and proposes semantic search and minification, with figures (36 to 56 % fewer tokens implied; 5000-9500 versus 3200-5300 tokens) without methodology [@apollo2025schema]. A user reported tool definitions of 31 657 tokens with 8 operations and a schema of about 9000 lines [@apollocomm2025]. Interpretation: the context cost is real and acknowledged by the vendors themselves.
+- ChilliCream: in an experiment with no published method, discovering the API cost 665 564 tokens with OpenAPI, 133 441 with a GraphQL schema and 59 067 with semantic introspection [@chillicream2026]. Interpretation: the size of the OpenAPI used and the task are unknown; the result says more about the size of the full OpenAPI document than about the protocol, and an OpenAPI filtered to the needed operations would change the comparison. Task success was not measured.
+- WunderGraph argues that agents suffer more from over-fetching and that wrapping many REST endpoints as MCP tools reproduces a flat list, but provides no independent data [@wundergraph2026agents].
+- Thoughtworks (Assess, November 2025): GraphQL as a uniform data-access layer for LLMs, a governed middle ground between REST and SQL, with the caveat that it depends on well-named schemas, increases DoS exposure and keeps the caching and versioning problems [@thoughtworks2025radar]. It is the most balanced source in the section, although it is still a radar position and not a measurement.
+- Postman: 51 % concern about excessive agent calls [@postman2025]. Interpretation: an agent that composes free-form queries over a broad schema amplifies precisely the risk of expensive queries that OWASP describes [@owaspgqlcheat].
 
 ### Stage 5 - Synthesis and Limits
 
-**Acuerdos entre fuentes**
-- GraphQL aporta contrato tipado, introspección y evolución por campo; las críticas de Bessey y las defensas de Brandur y WunderGraph coinciden en esos hechos y discrepan en su peso [@bessey2024over; @brandur2018graphql; @wundergraph2024wrong].
-- Los costos de seguridad (profundidad, costo, autorización por campo, introspección) están en la guía oficial y en OWASP, no solo en críticos [@graphqlorgsecurity; @owaspgqlcheat].
-- Incluso los proveedores reconocen costo de contexto de la introspección para agentes y proponen mitigaciones [@apollo2025schema; @chillicream2026].
-- Federación como valor central para grandes organizaciones: acuerdo entre un proveedor y un crítico equilibrado [@wundergraph2024wrong; @bessey2024over].
+**Agreements between sources**
+- GraphQL provides a typed contract, introspection and per-field evolution; Bessey's criticisms and the defenses by Brandur and WunderGraph agree on these facts and differ on their weight [@bessey2024over; @brandur2018graphql; @wundergraph2024wrong].
+- The security costs (depth, cost, per-field authorization, introspection) are in the official guide and in OWASP, not only in critics [@graphqlorgsecurity; @owaspgqlcheat].
+- Even vendors acknowledge the context cost of introspection for agents and propose mitigations [@apollo2025schema; @chillicream2026].
+- Federation as the central value for large organizations: agreement between a vendor and a balanced critic [@wundergraph2024wrong; @bessey2024over].
 
-**Conflictos**
-- Agentes: proveedores GraphQL afirman ventaja de tokens y navegación [@wundergraph2026agents; @apollo2025ops]; Anthropic recomienda herramientas consolidadas por tarea y no envolver APIs completas [@anthropic2025tools]. No son contradictorios si GraphQL se usa solo como implementación de operaciones predefinidas.
-- OpenAPI frente a GraphQL como contrato: Brandur lo considera más fiable en GraphQL [@brandur2018graphql]; Bessey lo considera suficiente con OpenAPI y TypeSpec cuando se controlan los clientes [@bessey2024over].
+**Conflicts**
+- Agents: GraphQL vendors claim a token and navigation advantage [@wundergraph2026agents; @apollo2025ops]; Anthropic recommends consolidated per-task tools and not wrapping whole APIs [@anthropic2025tools]. They are not contradictory if GraphQL is used only as the implementation of predefined operations.
+- OpenAPI versus GraphQL as the contract: Brandur considers it more reliable in GraphQL [@brandur2018graphql]; Bessey considers OpenAPI and TypeSpec sufficient when the clients are controlled [@bessey2024over].
 
-**Conclusiones y confianza**
+**Conclusions and confidence**
 
-| # | Conclusión | Confianza |
+| # | Conclusion | Confidence |
 |---|---|---|
-| C1 | La ventaja "el frontend evoluciona lecturas sin tocar el backend" depende del costo humano de crear endpoints; con agentes, ese costo de escritura desaparece, y queda el costo de revisar, probar, versionar y mantener cada endpoint. La ventaja se debilita mucho pero no a cero. | Media (inferencia razonada; ninguna fuente mide este efecto directamente) |
-| C2 | Las ventajas de contrato tipado e introspección son reproducibles con OpenAPI generado desde DTOs más codegen, que es lo que `modular_api` ya ofrece. | Media-alta (Bessey, estructura del framework; Brandur discrepa con argumento sobre exactitud del OpenAPI, que no aplica si se genera del código) |
-| C3 | Los costos de seguridad y operación de GraphQL no dependen de quién escribe el código y no bajan con IA. | Alta (OWASP, graphql.org) |
-| C4 | GraphQL autogenerado desde tablas expone el modelo físico como contrato y desplaza la autorización a filas y columnas; solo es defendible con lista explícita de campos publicados y política de filas. | Media (OWASP API3 y documentación de Hasura/PostGraphile; sin fuente directa sobre "esquema de BD como contrato") |
-| C5 | GraphQL sigue siendo minoría estable (aprox. 30 % de usuarios de Postman) sin señal de reemplazo de REST; su valor más defendido es la federación entre muchos equipos. | Media (Postman es muestra sesgada; federación solo por proveedor e InfoQ vía búsqueda) |
-| C6 | Para agentes, la mejor práctica documentada son herramientas estrechas por tarea; GraphQL puede ser su implementación (operaciones persistidas), pero el esquema libre con introspección cuesta contexto y amplía el riesgo. | Media-baja (única guía primaria es de Anthropic; el resto es de proveedores sin metodología) |
-| C7 | OpenAPI ya da a un agente un contrato suficiente si se filtra a las operaciones relevantes; el experimento de tokens a favor de GraphQL no controla ese filtrado. | Baja-media |
-| C8 | La demanda actual del runtime GraphQL es mínima, y el uso observado se limitó a pocas lecturas a costa de un catálogo escrito a mano, una traducción T-SQL→PostgreSQL y ajustes de tipos. Su costo de mantenimiento es hoy casi todo costo de oportunidad. | Media (dato del mantenedor) |
+| C1 | The advantage "the frontend evolves reads without touching the backend" depends on the human cost of creating endpoints; with agents, that writing cost disappears, and what remains is the cost of reviewing, testing, versioning and maintaining each endpoint. The advantage is greatly weakened but not to zero. | Medium (reasoned inference; no source measures this effect directly) |
+| C2 | The advantages of typed contract and introspection are reproducible with OpenAPI generated from DTOs plus codegen, which is what `modular_api` already offers. | Medium-high (Bessey, framework structure; Brandur disagrees with an argument about OpenAPI accuracy, which does not apply if it is generated from the code) |
+| C3 | The security and operational costs of GraphQL do not depend on who writes the code and do not go down with AI. | High (OWASP, graphql.org) |
+| C4 | GraphQL auto-generated from tables exposes the physical model as the contract and shifts authorization to rows and columns; it is defensible only with an explicit list of published fields and a row policy. | Medium (OWASP API3 and Hasura/PostGraphile documentation; no direct source on "DB schema as contract") |
+| C5 | GraphQL remains a stable minority (approx. 30 % of Postman users) with no sign of replacing REST; its most defended value is federation across many teams. | Medium (Postman is a biased sample; federation only via vendor and InfoQ via search) |
+| C6 | For agents, the documented best practice is narrow per-task tools; GraphQL can be their implementation (persisted operations), but a free-form schema with introspection costs context and widens the risk. | Medium-low (the only primary guidance is from Anthropic; the rest is from vendors without methodology) |
+| C7 | OpenAPI already gives an agent a sufficient contract if filtered to the relevant operations; the token experiment in favor of GraphQL does not control for that filtering. | Low-medium |
+| C8 | Current demand for the GraphQL runtime is minimal, and the observed use was limited to a few reads at the expense of a hand-written catalog, a T-SQL to PostgreSQL translation and type adjustments. Its maintenance cost today is almost entirely opportunity cost. | Medium (maintainer data) |
 
-**Incertidumbres**: efecto real de agentes de IA sobre la economía de endpoints; comparación empírica independiente de GraphQL y OpenAPI para agentes; adopción de tRPC y RPC tipado; práctica de autorización por fila en SQL Server en entornos regulados.
+**Uncertainties**: the real effect of AI agents on endpoint economics; independent empirical comparison of GraphQL and OpenAPI for agents; adoption of tRPC and typed RPC; row-level authorization practice in SQL Server in regulated environments.
 
 ## Discussion
 
-> **Decisión del mantenedor (2026-11-28).** El runtime GraphQL no se congela ni se cierra: sigue como **experimental**, con trabajo eventual. Ya funciona como plugin, de modo que puede extraerse a un paquete aparte sin cambios en el core. Las recomendaciones de este informe se leen como criterios para priorizar ese trabajo, no como una decisión de abandono. Ver también `2026-11-graphql-community-ai-agents.md`.
+> **Maintainer decision (2026-11-28).** The GraphQL runtime is neither frozen nor closed: it remains **experimental**, with occasional work. It already works as a plugin, so it can be extracted into a separate package without changes in the core. The recommendations of this report are read as criteria for prioritizing that work, not as a decision to abandon it. See also `2026-11-graphql-community-ai-agents.md`.
 
 
-**Sobre la autonomía del frontend.** El argumento clásico era que un cambio de lectura en el frontend no debe esperar un sprint de backend. Cuando un agente crea un caso de uso REST en minutos, la espera desaparece y el argumento se convierte en una discusión sobre calidad: cada endpoint nuevo es superficie que revisar, autorizar y mantener. Aquí GraphQL sí reduce el número de superficies, pero a cambio traslada el costo a un único punto grande (el motor de consultas) cuyos riesgos están bien documentados [@owaspgqlcheat; @graphqlorgsecurity]. Para un proyecto mantenido por una sola persona, cuyos usuarios ya trabajan con casos de uso y SQL escrito a mano, esa transferencia no se amortiza.
+**On frontend autonomy.** The classic argument was that a frontend read change should not wait for a backend sprint. When an agent creates a REST use case in minutes, the wait disappears and the argument becomes a discussion about quality: each new endpoint is surface to review, authorize and maintain. Here GraphQL does reduce the number of surfaces, but in exchange it moves the cost to a single large point (the query engine) whose risks are well documented [@owaspgqlcheat; @graphqlorgsecurity]. For a project maintained by a single person, whose users already work with use cases and hand-written SQL, that transfer does not pay for itself.
 
-**Sobre "orden y estructura".** Ese beneficio existe, pero `modular_api` ya lo obtiene con DTOs tipados de entrada y salida y OpenAPI automático. Es consistente con la salida que Bessey propone cuando se controlan los clientes [@bessey2024over].
+**On "order and structure".** That benefit exists, but `modular_api` already obtains it with typed input and output DTOs and automatic OpenAPI. It is consistent with the way out that Bessey proposes when clients are controlled [@bessey2024over].
 
-**Sobre agentes como consumidores.** Es el argumento nuevo y más interesante, pero también el peor respaldado. Los proveedores lo promueven [@wundergraph2026agents; @apollo2025schema; @chillicream2026]. La guía de ingeniería de Anthropic pide herramientas por tarea, con respuestas acotadas [@anthropic2025tools], y la forma en que Apollo sirve a agentes de manera responsable (operaciones predefinidas expuestas como herramientas) es en esencia un caso de uso nombrado con entradas tipadas [@apollo2025ops]. Eso es lo que `modular_api` ya produce. Un agente que usa el esquema libre añade riesgo de consultas costosas, y Postman muestra que la preocupación principal sobre agentes es el consumo excesivo [@postman2025]. Un posible beneficio diferencial de GraphQL sería la lectura exploratoria sobre datos relacionales que no se pueden prever; incluso ahí Thoughtworks ubica la práctica en "Assess" y enumera DoS y esquemas bien nombrados como condiciones [@thoughtworks2025radar].
+**On agents as consumers.** It is the new and most interesting argument, but also the worst supported. Vendors promote it [@wundergraph2026agents; @apollo2025schema; @chillicream2026]. Anthropic's engineering guidance asks for per-task tools with bounded responses [@anthropic2025tools], and the way Apollo serves agents responsibly (predefined operations exposed as tools) is in essence a named use case with typed inputs [@apollo2025ops]. That is what `modular_api` already produces. An agent that uses the free-form schema adds the risk of expensive queries, and Postman shows that the main concern about agents is excessive consumption [@postman2025]. A possible differential benefit of GraphQL would be exploratory reading over relational data that cannot be foreseen; even there Thoughtworks places the practice in "Assess" and lists DoS and well-named schemas as conditions [@thoughtworks2025radar].
 
-**Sobre autogeneración desde la base de datos.** El catálogo con archivo de metadatos que elige tablas, columnas y relaciones es la mitigación correcta frente a API3:2023 [@owaspapi2023bopla]. Aun así, el contrato público sigue siendo el modelo físico renombrado; cualquier cambio de esquema físico se vuelve cambio de contrato, y las reglas de dominio no se ejecutan. En entornos regulados, esto pide autorización por fila y auditoría que el runtime debería demostrar antes de tener un consumidor real. Esta es una inferencia, no un hallazgo documentado.
+**On auto-generation from the database.** The catalog with a metadata file that chooses tables, columns and relations is the right mitigation against API3:2023 [@owaspapi2023bopla]. Even so, the public contract remains the renamed physical model; any physical schema change becomes a contract change, and domain rules are not executed. In regulated environments, this calls for row-level authorization and auditing that the runtime should demonstrate before having a real consumer. This is an inference, not a documented finding.
 
-**Costo de oportunidad.** Mantener dos compiladores SQL (SQL Server y PostgreSQL) y otras tres implementaciones de lenguaje (Dart, TypeScript, Python) de un runtime sin consumidores activos es el costo más concreto que la evidencia permite señalar, aunque con agentes el costo de escribir ese código sea bajo; el costo de verificarlo y de responder por su seguridad no lo es.
+**Opportunity cost.** Maintaining two SQL compilers (SQL Server and PostgreSQL) and three language implementations (Dart, TypeScript, Python) of a runtime with no active consumers is the most concrete cost the evidence allows pointing at, even though with agents the cost of writing that code is low; the cost of verifying it and answering for its security is not.
 
 ## Conclusion
 
-**Recomendación: congelar el runtime GraphQL en el core (sin inversión nueva) y preparar su extracción a un paquete opcional, sin eliminarlo todavía.**
+**Recommendation: freeze the GraphQL runtime in the core (no new investment) and prepare its extraction into an optional package, without removing it yet.**
 
-Justificación: (a) la ventaja que motivó GraphQL, la autonomía del frontend, está muy erosionada por agentes (C1); (b) lo que queda (tipado, introspección) ya lo cubre el OpenAPI generado (C2); (c) los costos de seguridad persisten (C3) y son especialmente delicados en entornos regulados; (d) la demanda actual es mínima (C8); (e) eliminarlo descarta una opción barata de conservar y el trabajo ya hecho (incluido el compilador PostgreSQL recién añadido).
+Justification: (a) the advantage that motivated GraphQL, frontend autonomy, is heavily eroded by agents (C1); (b) what remains (typing, introspection) is already covered by the generated OpenAPI (C2); (c) the security costs persist (C3) and are especially delicate in regulated environments; (d) current demand is minimal (C8); (e) removing it discards a cheap-to-keep option and the work already done (including the recently added PostgreSQL compiler).
 
-Pasos concretos sugeridos:
-1. Congelar: sin nuevas funciones ni nuevos dialectos; solo correcciones de seguridad; mantener introspección apagada por defecto y los topes actuales.
-2. Aislar: garantizar que el runtime no sea dependencia del núcleo de casos de uso (ya es opcional), documentándolo como experimental. Si la separación en paquete es barata, hacerla en el próximo cambio mayor de versión.
-3. Usar el esfuerzo liberado en lo que sí sirve a agentes: exportar casos de uso como herramientas MCP desde los DTOs (JSON Schema), con anotaciones de solo lectura o destructivo, respuestas acotadas y paginadas [@anthropic2025tools; @mcpspec].
+Suggested concrete steps:
+1. Freeze: no new features or new dialects; security fixes only; keep introspection off by default and the current caps.
+2. Isolate: ensure the runtime is not a dependency of the use-case core (it is already optional), documenting it as experimental. If separating it into a package is cheap, do it in the next major version change.
+3. Use the freed effort on what does serve agents: export use cases as MCP tools from the DTOs (JSON Schema), with read-only or destructive annotations and bounded, paginated responses [@anthropic2025tools; @mcpspec].
 
-**Criterios que cambiarían la decisión**
-- A favor de volver a invertir (o mantener en el core): un consumidor real con muchas lecturas ad hoc sobre un modelo relacional estable, que cambie más rápido de lo que se pueden revisar nuevos casos de uso; o un cliente que exija una capa de consulta flexible sobre un modelo ya publicado; o varios equipos consumidores donde la federación o un grafo único valga la coordinación.
-- A favor de extraer: aparición de un segundo ecosistema de consumidores que quiera el runtime sin el resto del framework, o coste de CI/mantenimiento medible.
-- A favor de eliminar: 12 meses sin consumidor y una brecha de seguridad o de mantenimiento que no se justifique; o una auditoría que objete la superficie.
-- Evidencia externa que haría revisar la conclusión sobre agentes: un benchmark independiente, con tarea y tasa de éxito medidas, donde GraphQL con operaciones libres supere a herramientas por tarea o a OpenAPI filtrado.
+**Criteria that would change the decision**
+- In favor of investing again (or keeping it in the core): a real consumer with many ad hoc reads over a stable relational model, that changes faster than new use cases can be reviewed; or a client that requires a flexible query layer over an already published model; or several consuming teams where federation or a single graph is worth the coordination.
+- In favor of extracting: appearance of a second ecosystem of consumers that wants the runtime without the rest of the framework, or a measurable CI/maintenance cost.
+- In favor of removing: 12 months without a consumer and a security or maintenance gap that cannot be justified; or an audit that objects to the surface.
+- External evidence that would make the agent conclusion be revised: an independent benchmark, with measured task and success rate, where GraphQL with free-form operations outperforms per-task tools or filtered OpenAPI.
 
 ## Limitations
 
-- Varias fuentes se verificaron solo por resumen de resultados de búsqueda y no por lectura de la página: WSTG de OWASP, Willison, la edición 2023 de Postman (29 %), PostGraphile, InfoQ/Netflix, MCP specification, el hilo de la comunidad Apollo, la cifra de Gartner (que se descarta) y el contexto de "GraphQL Is Dead".
-- No se pudo leer el PDF CEUR-WS Vol-4260 paper07 (contenido binario ilegible tras la recuperación); no se usó. No se pudo recuperar el texto de "Why, After Eight Years, I Still Like GraphQL Sometimes", solo su título en una lista. La página original de Bessey se recuperó, pero el primer intento vía búsqueda dependió de réplicas.
-- No se obtuvieron datos de State of JS ni de encuestas sobre tRPC o RPC tipado; las comparaciones encontradas eran de baja calidad y se descartaron. La sección de alternativas (tRPC, codegen) queda poco respaldada.
-- No se localizó una fuente independiente que critique específicamente exponer el esquema físico de la base de datos como contrato (la sección 4.3 es en parte inferencia).
-- Afirmaciones sobre "200 con errores" y semántica HTTP provienen del ensayo de Bessey y de conocimiento general, sin fuente primaria específica recuperada.
-- Casi toda la evidencia sobre agentes proviene de proveedores con interés comercial y sin metodología reproducible; ninguna mide éxito de tarea. El experimento de ChilliCream no declara modelo, tarea ni número de ejecuciones.
-- Postman usa una muestra autoseleccionada de sus usuarios; no representa a la industria.
-- Los efectos sobre el costo de mantenimiento en el repositorio propio no se midieron; la recomendación se basa en el contexto declarado por el mantenedor.
-- La fecha de la investigación (2026-11-28) y el ritmo del tema implican que la guía de MCP y los productos citados pueden haber cambiado.
+- Several sources were verified only through search-result summaries and not by reading the page: OWASP WSTG, Willison, the 2023 Postman edition (29 %), PostGraphile, InfoQ/Netflix, the MCP specification, the Apollo community thread, the Gartner figure (which is discarded) and the context of "GraphQL Is Dead".
+- The CEUR-WS Vol-4260 paper07 PDF could not be read (unreadable binary content after retrieval); it was not used. The text of "Why, After Eight Years, I Still Like GraphQL Sometimes" could not be retrieved, only its title in a list. Bessey's original page was retrieved, but the first attempt via search relied on mirrors.
+- No State of JS data or surveys on tRPC or typed RPC were obtained; the comparisons found were of low quality and were discarded. The alternatives section (tRPC, codegen) is thinly supported.
+- No independent source was located that specifically criticizes exposing the physical database schema as the contract (section 4.3 is partly inference).
+- Claims about "200 with errors" and HTTP semantics come from Bessey's essay and general knowledge, without a specific primary source retrieved.
+- Almost all the evidence on agents comes from vendors with a commercial interest and without reproducible methodology; none measures task success. The ChilliCream experiment does not declare model, task or number of runs.
+- Postman uses a self-selected sample of its users; it does not represent the industry.
+- The effects on maintenance cost in the project's own repository were not measured; the recommendation is based on the context stated by the maintainer.
+- The research date (2026-11-28) and the pace of the topic imply that the MCP guidance and the cited products may have changed.
 
 ## References
 

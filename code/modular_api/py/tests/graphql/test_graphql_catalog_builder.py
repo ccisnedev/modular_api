@@ -25,13 +25,13 @@ from modular_api.graphql.sqlserver import (
 
 
 def test_graphql_catalog_naming_tokenizes_separators_casing_acronyms_and_digits_deterministically() -> None:
-    assert GraphqlCatalogNaming.type_name_for_object_name("vw_Retiro") == "VwRetiro"
-    assert GraphqlCatalogNaming.type_name_for_object_name("retiro-evento") == "RetiroEvento"
-    assert GraphqlCatalogNaming.type_name_for_object_name("retiro.evento final") == "RetiroEventoFinal"
-    assert GraphqlCatalogNaming.public_field_name_for_column("URL_ARCHIVO") == "urlArchivo"
-    assert GraphqlCatalogNaming.public_field_name_for_column("FechaIDCliente") == "fechaIdCliente"
-    assert GraphqlCatalogNaming.public_field_name_for_column("cliente#maestro") == "clienteMaestro"
-    assert GraphqlCatalogNaming.type_name_for_object_name("cliente2Detalle") == "Cliente2Detalle"
+    assert GraphqlCatalogNaming.type_name_for_object_name("vw_Withdrawal") == "VwWithdrawal"
+    assert GraphqlCatalogNaming.type_name_for_object_name("withdrawal-event") == "WithdrawalEvent"
+    assert GraphqlCatalogNaming.type_name_for_object_name("withdrawal.event final") == "WithdrawalEventFinal"
+    assert GraphqlCatalogNaming.public_field_name_for_column("URL_FILE") == "urlFile"
+    assert GraphqlCatalogNaming.public_field_name_for_column("CustomerIDDate") == "customerIdDate"
+    assert GraphqlCatalogNaming.public_field_name_for_column("customer#master") == "customerMaster"
+    assert GraphqlCatalogNaming.type_name_for_object_name("customer2Detail") == "Customer2Detail"
 
 
 def test_builds_a_governed_catalog_with_deterministic_names_identities_limits_and_ordering() -> None:
@@ -61,7 +61,7 @@ def test_builds_a_governed_catalog_with_deterministic_names_identities_limits_an
     assert [field.public_name for field in customer.fields] == [
         "customerCode",
         "customerId",
-        "urlArchivo",
+        "urlFile",
     ]
     assert customer.capabilities.item is True
     assert customer.capabilities.collection is True
@@ -359,7 +359,7 @@ def _physical_catalog() -> PhysicalCatalog:
                 fields=(
                     PhysicalField(column="CustomerId", native_type="int", nullable=False),
                     PhysicalField(column="CustomerCode", native_type="nvarchar(50)", nullable=False),
-                    PhysicalField(column="URLArchivo", native_type="nvarchar(255)", nullable=True),
+                    PhysicalField(column="URLFile", native_type="nvarchar(255)", nullable=True),
                 ),
                 relations=(),
             ),

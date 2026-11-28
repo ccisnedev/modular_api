@@ -25,12 +25,12 @@ import type { Server } from 'node:http';
 import { Field, Input, ModularApi, Output, type ModularLogger, type UseCase } from '../src/index';
 import { TracingOptions } from '../src/core/tracing/tracingOptions';
 
-class DetalleInput extends Input {
+class DetailInput extends Input {
   @Field.string({ description: 'Document number', example: '1' })
-  dni!: string;
+  document!: string;
 }
 
-class DetalleOutput extends Output {
+class DetailOutput extends Output {
   @Field.string({ description: 'Echo of the input', example: '1' })
   echo!: string;
 
@@ -47,29 +47,29 @@ class DetalleOutput extends Output {
  * `@macss/modular-api-postgres` use, so comparing it across languages compares theirs too — without
  * core depending on them.
  */
-class Detalle implements UseCase<DetalleInput, DetalleOutput> {
-  readonly input: DetalleInput;
+class Detail implements UseCase<DetailInput, DetailOutput> {
+  readonly input: DetailInput;
   logger?: ModularLogger;
 
-  constructor(input: DetalleInput) {
+  constructor(input: DetailInput) {
     this.input = input;
   }
 
-  static fromJson(json: Record<string, unknown>): Detalle {
-    const input = new DetalleInput();
-    input.dni = json['dni'] as string;
-    return new Detalle(input);
+  static fromJson(json: Record<string, unknown>): Detail {
+    const input = new DetailInput();
+    input.document = json['document'] as string;
+    return new Detail(input);
   }
 
   validate(): string | null {
     return null;
   }
 
-  async execute(): Promise<DetalleOutput> {
+  async execute(): Promise<DetailOutput> {
     trace.getTracer('span-shape').startSpan('upstream payments', { kind: SpanKind.CLIENT }).end();
 
-    const output = new DetalleOutput();
-    output.echo = this.input.dni;
+    const output = new DetailOutput();
+    output.echo = this.input.document;
     return output;
   }
 }
@@ -86,10 +86,10 @@ async function main(): Promise<void> {
     title: 'span-shape',
     tracing: new TracingOptions({ tracerProvider: provider }),
   });
-  api.module('cuenta', (m) => {
-    m.usecase('detalle', Detalle.fromJson, {
-      inputClass: DetalleInput,
-      outputClass: DetalleOutput,
+  api.module('accounts', (m) => {
+    m.usecase('detail', Detail.fromJson, {
+      inputClass: DetailInput,
+      outputClass: DetailOutput,
     });
   });
 
@@ -97,7 +97,7 @@ async function main(): Promise<void> {
   const address = server.address();
   const port = typeof address === 'object' && address !== null ? address.port : 0;
 
-  await fetch(`http://127.0.0.1:${port}/api/cuenta/detalle`, {
+  await fetch(`http://127.0.0.1:${port}/api/accounts/detail`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -106,7 +106,7 @@ async function main(): Promise<void> {
       // whose presence depends on the request.
       'x-request-id': 'parity-fixture',
     },
-    body: JSON.stringify({ dni: '12345678' }),
+    body: JSON.stringify({ document: '12345678' }),
   });
 
   await new Promise<void>((resolve) => server.close(() => resolve()));

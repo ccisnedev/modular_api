@@ -69,7 +69,7 @@ void main() {
         // recently updated system. A `contains` check would pass even if the
         // order were scrambled, which is how this test was first written and what
         // writing the TypeScript mirror exposed.
-        const raw = 'rojo=00f067aa0ba902b7,congo=t61rcWkgMzE';
+        const raw = 'red=00f067aa0ba902b7,congo=t61rcWkgMzE';
         final spanContext = _extractWith(sampled, tracestate: raw).spanContext;
 
         expect(spanContext!.traceState?.toString(), equals(raw));
@@ -177,10 +177,10 @@ void main() {
         OTelAPI.spanContext(
           traceId: OTelAPI.traceIdFrom(traceIdHex),
           spanId: OTelAPI.spanIdFrom(spanIdHex),
-          traceState: OTelAPI.traceState({'rojo': '00f067aa0ba902b7'}),
+          traceState: OTelAPI.traceState({'red': '00f067aa0ba902b7'}),
         ),
       );
-      expect(with_[tracestateHeader], contains('rojo'));
+      expect(with_[tracestateHeader], contains('red'));
     });
 
     test('injects nothing when there is no span context to propagate', () {

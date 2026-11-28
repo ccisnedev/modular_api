@@ -96,7 +96,7 @@ def test_reads_the_sampled_flag_from_bit_0_of_the_flags_byte(
 def test_carries_tracestate_verbatim_preserving_order() -> None:
     # W3C makes tracestate ordering significant: the leftmost entry is the most
     # recently updated system.
-    raw = "rojo=00f067aa0ba902b7,congo=t61rcWkgMzE"
+    raw = "red=00f067aa0ba902b7,congo=t61rcWkgMzE"
     span_context = _extract_from(
         {TRACEPARENT_HEADER: SAMPLED, TRACESTATE_HEADER: raw}
     )

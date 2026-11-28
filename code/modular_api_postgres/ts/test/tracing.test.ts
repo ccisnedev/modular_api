@@ -60,9 +60,9 @@ const settings = DbConnectionSettings.fromEnvironment({
 
 const selectUsers = new DbCommand({
   kind: DbCommandKind.query,
-  text: 'SELECT id, dni FROM cuenta WHERE dni = @dni',
+  text: 'SELECT id, document FROM accounts WHERE document = @document',
   parameters: ['12345678'],
-  label: 'SELECT cuenta',
+  label: 'SELECT accounts',
 });
 
 function clientFor({
@@ -90,7 +90,7 @@ function clientFor({
  * `@macss/modular-api-rest-client` is. There is no separate wiring for it.
  */
 async function withinServerSpan(body: () => Promise<unknown>): Promise<void> {
-  const serverSpan = tracer.startSpan('POST /api/cuenta', { kind: SpanKind.SERVER });
+  const serverSpan = tracer.startSpan('POST /api/accounts', { kind: SpanKind.SERVER });
   await otelContext.with(trace.setSpan(otelContext.active(), serverSpan), body);
   serverSpan.end();
 }
@@ -102,7 +102,7 @@ describe('command spans', () => {
     // anything parsed out of the SQL.
     await withinServerSpan(() => clientFor().query(selectUsers));
 
-    expect(spanNames()).toContain('SELECT cuenta');
+    expect(spanNames()).toContain('SELECT accounts');
   });
 
   it('an unlabelled command falls back to operation and namespace', async () => {
@@ -118,8 +118,8 @@ describe('command spans', () => {
     // kind=client, not internal: a database call leaves the process.
     await withinServerSpan(() => clientFor().query(selectUsers));
 
-    const server = spanNamed('POST /api/cuenta');
-    const command = spanNamed('SELECT cuenta');
+    const server = spanNamed('POST /api/accounts');
+    const command = spanNamed('SELECT accounts');
 
     expect(command?.kind).toBe(SpanKind.CLIENT);
     expect(command?.spanContext().traceId).toBe(server?.spanContext().traceId);
@@ -128,12 +128,12 @@ describe('command spans', () => {
   it('records the stable database attributes', async () => {
     await withinServerSpan(() => clientFor().query(selectUsers));
 
-    const attributes = spanNamed('SELECT cuenta')?.attributes;
+    const attributes = spanNamed('SELECT accounts')?.attributes;
 
     expect(attributes?.['db.system.name']).toBe('postgresql');
     expect(attributes?.['db.namespace']).toBe('orders');
     expect(attributes?.['db.operation.name']).toBe('SELECT');
-    expect(attributes?.['db.query.summary']).toBe('SELECT cuenta');
+    expect(attributes?.['db.query.summary']).toBe('SELECT accounts');
     expect(attributes?.['server.address']).toBe('db.internal');
     expect(attributes?.['server.port']).toBe(5432);
   });
@@ -143,7 +143,7 @@ describe('command spans', () => {
     // loudly: it looks like the instrumentation not working.
     await withinServerSpan(() => clientFor().query(selectUsers));
 
-    const attributes = spanNamed('SELECT cuenta')?.attributes;
+    const attributes = spanNamed('SELECT accounts')?.attributes;
 
     expect(attributes?.['db.system']).toBeUndefined();
     expect(attributes?.['db.name']).toBeUndefined();
@@ -156,13 +156,13 @@ describe('command spans', () => {
     // Postgres dashboards off this attribute would not match on `postgres`.
     await withinServerSpan(() => clientFor().query(selectUsers));
 
-    expect(spanNamed('SELECT cuenta')?.attributes['db.system.name']).toBe('postgresql');
+    expect(spanNamed('SELECT accounts')?.attributes['db.system.name']).toBe('postgresql');
   });
 
   it('the row count is recorded', async () => {
     await withinServerSpan(() => clientFor().query(selectUsers));
 
-    expect(spanNamed('SELECT cuenta')?.attributes['db.response.returned_rows']).toBe(1);
+    expect(spanNamed('SELECT accounts')?.attributes['db.response.returned_rows']).toBe(1);
   });
 
   it('execute and scalar are instrumented too, with their own operations', async () => {
@@ -171,21 +171,21 @@ describe('command spans', () => {
       await client.execute(
         new DbCommand({
           kind: DbCommandKind.execute,
-          text: 'UPDATE cuenta SET saldo = 0',
-          label: 'UPDATE cuenta',
+          text: 'UPDATE accounts SET balance = 0',
+          label: 'UPDATE accounts',
         }),
       );
       await client.scalar(
         new DbCommand({
           kind: DbCommandKind.scalar,
-          text: 'SELECT count(*) FROM cuenta',
-          label: 'COUNT cuenta',
+          text: 'SELECT count(*) FROM accounts',
+          label: 'COUNT accounts',
         }),
       );
     });
 
-    expect(spanNamed('UPDATE cuenta')?.attributes['db.operation.name']).toBe('UPDATE');
-    expect(spanNamed('COUNT cuenta')?.attributes['db.operation.name']).toBe('SELECT');
+    expect(spanNamed('UPDATE accounts')?.attributes['db.operation.name']).toBe('UPDATE');
+    expect(spanNamed('COUNT accounts')?.attributes['db.operation.name']).toBe('SELECT');
   });
 
   it('an unrecognised leading token yields no operation name', async () => {
@@ -210,7 +210,7 @@ describe('the SQL text (D9)', () => {
   it('db.query.text is absent by default', async () => {
     await withinServerSpan(() => clientFor().query(selectUsers));
 
-    expect(spanNamed('SELECT cuenta')?.attributes['db.query.text']).toBeUndefined();
+    expect(spanNamed('SELECT accounts')?.attributes['db.query.text']).toBeUndefined();
   });
 
   it('db.query.text is present when explicitly opted in', async () => {
@@ -218,8 +218,8 @@ describe('the SQL text (D9)', () => {
       clientFor({ options: { includeQueryText: true } }).query(selectUsers),
     );
 
-    expect(spanNamed('SELECT cuenta')?.attributes['db.query.text']).toBe(
-      'SELECT id, dni FROM cuenta WHERE dni = @dni',
+    expect(spanNamed('SELECT accounts')?.attributes['db.query.text']).toBe(
+      'SELECT id, document FROM accounts WHERE document = @document',
     );
   });
 
@@ -230,7 +230,7 @@ describe('the SQL text (D9)', () => {
       clientFor({ options: { includeQueryText: true } }).query(selectUsers),
     );
 
-    const attributes = spanNamed('SELECT cuenta')?.attributes ?? {};
+    const attributes = spanNamed('SELECT accounts')?.attributes ?? {};
 
     for (const value of Object.values(attributes)) {
       expect(String(value)).not.toContain('12345678');
@@ -252,7 +252,7 @@ describe('failures', () => {
     // result. A decorator that only wrapped a try/catch would report every timeout as OK.
     await withinServerSpan(() => clientFor({ failure: timeout }).query(selectUsers));
 
-    const span = spanNamed('SELECT cuenta');
+    const span = spanNamed('SELECT accounts');
 
     expect(span?.status.code).toBe(SpanStatusCode.ERROR);
     expect(span?.attributes['db.response.status_code']).toBe('57014');
@@ -266,14 +266,14 @@ describe('failures', () => {
         failure: new DbFailure({
           kind: DbFailureKind.constraint,
           code: '23505',
-          message: 'duplicate key value violates unique constraint: dni=12345678',
+          message: 'duplicate key value violates unique constraint: document=12345678',
           retryable: false,
           transient: false,
         }),
       }).query(selectUsers),
     );
 
-    const attributes = spanNamed('SELECT cuenta')?.attributes ?? {};
+    const attributes = spanNamed('SELECT accounts')?.attributes ?? {};
 
     for (const value of Object.values(attributes)) {
       expect(String(value)).not.toContain('12345678');
@@ -283,7 +283,7 @@ describe('failures', () => {
   it('the span is still ended when the command fails', async () => {
     await withinServerSpan(() => clientFor({ failure: timeout }).query(selectUsers));
 
-    expect(spanNamed('SELECT cuenta')?.endTime).toBeDefined();
+    expect(spanNamed('SELECT accounts')?.endTime).toBeDefined();
   });
 });
 
@@ -311,7 +311,7 @@ describe('transactions', () => {
     );
 
     const transaction = spanNamed('TRANSACTION orders');
-    const command = spanNamed('SELECT cuenta');
+    const command = spanNamed('SELECT accounts');
 
     expect(command?.parentSpanContext?.spanId).toBe(transaction?.spanContext().spanId);
   });
@@ -352,7 +352,7 @@ describe('session acquisition (D28)', () => {
     await withinServerSpan(() => clientFor().query(selectUsers));
 
     const connect = spanNamed('CONNECT orders');
-    const command = spanNamed('SELECT cuenta');
+    const command = spanNamed('SELECT accounts');
 
     expect(connect?.startTime[0]).toBeLessThanOrEqual(command?.startTime[0] ?? 0);
   });
@@ -371,7 +371,7 @@ describe('session acquisition (D28)', () => {
     );
 
     expect(spanNamed('CONNECT orders')?.status.code).toBe(SpanStatusCode.ERROR);
-    expect(spanNames()).not.toContain('SELECT cuenta');
+    expect(spanNames()).not.toContain('SELECT accounts');
   });
 });
 
@@ -388,7 +388,7 @@ describe('without tracing configured (G3)', () => {
       }).query(selectUsers),
     );
 
-    expect(spanNames()).not.toContain('SELECT cuenta');
+    expect(spanNames()).not.toContain('SELECT accounts');
   });
 
   it('a wrapped client with no active span emits nothing', async () => {

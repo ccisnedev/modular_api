@@ -199,7 +199,7 @@ validated sidecar metadata.
 - delimiter tokenization is stable for `_`, `-`, `.`, whitespace, and other
   non-alphanumeric separators
 - casing tokenization is stable for lower-to-upper and acronym-to-word
-  transitions (`idRetiro`, `URLArchivo`, `FechaIDCliente`)
+  transitions (`idWithdrawal`, `URLFile`, `CustomerIDDate`)
 - digits stay attached to adjacent runs during tokenization
 - explicit `name` override re-derives item and collection field names
 - duplicate derived names emit `duplicate_public_name`

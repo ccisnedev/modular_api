@@ -268,8 +268,8 @@ def _load_pyodbc_connect() -> ConnectFn:
             'Install it to use SQL Server introspection.'
         ) from error
 
-    # El miembro es desconocido porque el import de arriba no se resuelve; el cast es lo que
-    # declara la forma que este modulo necesita.
+    # The member is unknown because the import above does not resolve; the cast is what
+    # declares the shape this module needs.
     return cast(ConnectFn, pyodbc.connect)  # pyright: ignore[reportUnknownMemberType]
 
 

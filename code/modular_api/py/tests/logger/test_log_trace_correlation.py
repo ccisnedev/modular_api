@@ -61,7 +61,7 @@ def _logs_for(
     async def handler(request):  # noqa: ANN001, ANN202
         return PlainTextResponse("ok")
 
-    app = Starlette(routes=[Route("/api/cuenta/ping", handler)])
+    app = Starlette(routes=[Route("/api/accounts/ping", handler)])
 
     # Starlette is LIFO: logging is added first so tracing ends up outside it, which is
     # the order the host builds.
@@ -79,7 +79,7 @@ def _logs_for(
         )
 
     with TestClient(app) as client:
-        client.get("/api/cuenta/ping", headers=headers or {})
+        client.get("/api/accounts/ping", headers=headers or {})
 
     return captured
 
@@ -165,7 +165,7 @@ def test_the_trace_id_in_the_log_equals_the_exported_span_trace_id() -> None:
     # points at a trace that does not contain it.
     logs = _logs_for(tracing=_options)
 
-    span = _span_named("GET /api/cuenta/ping")
+    span = _span_named("GET /api/accounts/ping")
     assert span is not None and span.context is not None
     assert logs[0]["trace_id"] == f"{span.context.trace_id:032x}"
 
@@ -173,7 +173,7 @@ def test_the_trace_id_in_the_log_equals_the_exported_span_trace_id() -> None:
 def test_span_id_is_emitted_on_lines_logged_while_the_span_is_active() -> None:
     logs = _logs_for(tracing=_options)
 
-    span = _span_named("GET /api/cuenta/ping")
+    span = _span_named("GET /api/accounts/ping")
     assert span is not None and span.context is not None
     completed = _line(logs, "request completed")
     assert completed["span_id"] == f"{span.context.span_id:016x}"

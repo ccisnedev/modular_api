@@ -386,22 +386,22 @@ void main() {
     });
 
     test('defaults the direction to input when constructed directly', () {
-      const param = DbParameter(name: 'name', value: 'foto.jpg');
+      const param = DbParameter(name: 'name', value: 'photo.jpg');
       expect(param.direction, DbParameterDirection.input);
     });
 
     test('flows through DbCommand.parameters unchanged', () {
       const command = DbCommand(
         kind: DbCommandKind.procedure,
-        text: 'spEliminarFoto',
+        text: 'spDeletePhoto',
         parameters: [
-          DbParameter(name: 'nombre', value: 'foto.jpg'),
+          DbParameter(name: 'name', value: 'photo.jpg'),
           'positional-still-allowed',
         ],
       );
       expect(command.parameters, hasLength(2));
       expect(command.parameters[0], isA<DbParameter>());
-      expect((command.parameters[0]! as DbParameter).name, 'nombre');
+      expect((command.parameters[0]! as DbParameter).name, 'name');
       expect(command.parameters[1], 'positional-still-allowed');
     });
   });

@@ -42,7 +42,7 @@ void main() {
       title: 'modular_api-test',
       tracing: tracing,
     );
-    api.module('cuenta', (m) {
+    api.module('accounts', (m) {
       m.usecase(
         'ping',
         PingUseCase.fromJson,
@@ -126,7 +126,7 @@ void main() {
         metricsEnabled: true,
         tracing: options(),
       );
-      api.module('cuenta', (m) {
+      api.module('accounts', (m) {
         m.usecase(
           'ping',
           PingUseCase.fromJson,
@@ -154,13 +154,13 @@ void main() {
 
       try {
         final response = await http.post(
-          Uri.parse('http://localhost:${server.port}/api/cuenta/ping'),
+          Uri.parse('http://localhost:${server.port}/api/accounts/ping'),
           headers: {'content-type': 'application/json'},
           body: '{"value":"ping"}',
         );
 
         expect(response.statusCode, equals(200));
-        expect(harness.spans.spanNames, contains('POST /api/cuenta/ping'));
+        expect(harness.spans.spanNames, contains('POST /api/accounts/ping'));
       } finally {
         await server.close(force: true);
       }
