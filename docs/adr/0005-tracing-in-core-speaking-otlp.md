@@ -20,7 +20,7 @@ theoretical — it was hit head-on by the first consumer to need it.
 
 **Evidence from production (`orders-api`, Cloud Run, GCP project `example-project`):**
 
-1. `POST /api/cuenta/get-account-detail` shows recurring bursts of 8–20 s (peak 19.8 s), all with
+1. `POST /api/accounts/get-account-detail` shows recurring bursts of 8–20 s (peak 19.8 s), all with
    `status: 200` — pure latency, no errors.
 2. The request log carries only the total (`jsonPayload.duration_ms`). The time cannot be
    attributed to a stage: cold start, SQL query, connection pool, or something not yet suspected.

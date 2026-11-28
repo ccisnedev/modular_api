@@ -82,7 +82,7 @@ void main() {
             description: 'Payment instruction ID', example: '20260323ABC'),
         SchemaField.object('transfer_details',
             description: 'Nested transfer info',
-            example: {'amount': 2300, 'currency': 'PEN'}),
+            example: {'amount': 2300, 'currency': 'USD'}),
       ]);
       expect(schema, equals(fixture));
     });

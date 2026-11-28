@@ -6,13 +6,13 @@ import 'package:test/test.dart';
 void main() {
   group('GraphqlCatalogNaming', () {
     test('tokenizes separators casing acronyms and digits deterministically', () {
-      expect(GraphqlCatalogNaming.typeNameForObjectName('vw_Retiro'), 'VwRetiro');
-      expect(GraphqlCatalogNaming.typeNameForObjectName('retiro-evento'), 'RetiroEvento');
-      expect(GraphqlCatalogNaming.typeNameForObjectName('retiro.evento final'), 'RetiroEventoFinal');
-      expect(GraphqlCatalogNaming.publicFieldNameForColumn('URL_ARCHIVO'), 'urlArchivo');
-      expect(GraphqlCatalogNaming.publicFieldNameForColumn('FechaIDCliente'), 'fechaIdCliente');
-      expect(GraphqlCatalogNaming.publicFieldNameForColumn('cliente#maestro'), 'clienteMaestro');
-      expect(GraphqlCatalogNaming.typeNameForObjectName('cliente2Detalle'), 'Cliente2Detalle');
+      expect(GraphqlCatalogNaming.typeNameForObjectName('vw_Withdrawal'), 'VwWithdrawal');
+      expect(GraphqlCatalogNaming.typeNameForObjectName('withdrawal-event'), 'WithdrawalEvent');
+      expect(GraphqlCatalogNaming.typeNameForObjectName('withdrawal.event final'), 'WithdrawalEventFinal');
+      expect(GraphqlCatalogNaming.publicFieldNameForColumn('URL_FILE'), 'urlFile');
+      expect(GraphqlCatalogNaming.publicFieldNameForColumn('CustomerIDDate'), 'customerIdDate');
+      expect(GraphqlCatalogNaming.publicFieldNameForColumn('customer#master'), 'customerMaster');
+      expect(GraphqlCatalogNaming.typeNameForObjectName('customer2Detail'), 'Customer2Detail');
     });
   });
 
@@ -44,7 +44,7 @@ void main() {
       expect(customer.fields.map((field) => field.publicName).toList(growable: false), equals(const <String>[
         'customerCode',
         'customerId',
-        'urlArchivo',
+        'urlFile',
       ]));
       expect(customer.capabilities.item, isTrue);
       expect(customer.capabilities.collection, isTrue);
@@ -326,7 +326,7 @@ PhysicalCatalog _physicalCatalog() {
         fields: <PhysicalField>[
           PhysicalField(column: 'CustomerId', nativeType: 'int', nullable: false),
           PhysicalField(column: 'CustomerCode', nativeType: 'nvarchar(50)', nullable: false),
-          PhysicalField(column: 'URLArchivo', nativeType: 'nvarchar(255)', nullable: true),
+          PhysicalField(column: 'URLFile', nativeType: 'nvarchar(255)', nullable: true),
         ],
         relations: <PhysicalRelationSeed>[],
       ),

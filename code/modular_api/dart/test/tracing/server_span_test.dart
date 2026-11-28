@@ -33,12 +33,12 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'post',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {},
       );
       completeServerSpan(started.span, statusCode: 200);
 
-      expect(spans.spanNames, contains('POST /api/cuenta/detalle'));
+      expect(spans.spanNames, contains('POST /api/accounts/detail'));
     });
 
     test('the method is upper-cased for the span name and the attribute', () async {
@@ -47,12 +47,12 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'get',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {},
       );
       completeServerSpan(started.span, statusCode: 200);
 
-      final span = spans.findSpanByName('GET /api/cuenta/detalle')!;
+      final span = spans.findSpanByName('GET /api/accounts/detail')!;
       expect(span.attributes.getString('http.request.method'), equals('GET'));
     });
 
@@ -60,15 +60,15 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'POST',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {},
       );
       completeServerSpan(started.span, statusCode: 201);
 
-      final span = spans.findSpanByName('POST /api/cuenta/detalle')!;
+      final span = spans.findSpanByName('POST /api/accounts/detail')!;
 
       expect(span.kind, equals(SpanKind.server));
-      expect(span.attributes.getString('url.path'), equals('/api/cuenta/detalle'));
+      expect(span.attributes.getString('url.path'), equals('/api/accounts/detail'));
       expect(span.attributes.getInt('http.response.status_code'), equals(201));
     });
 
@@ -78,14 +78,14 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'POST',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {
           'traceparent': '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
         },
       );
       completeServerSpan(started.span, statusCode: 200);
 
-      final span = spans.findSpanByName('POST /api/cuenta/detalle')!;
+      final span = spans.findSpanByName('POST /api/accounts/detail')!;
 
       expect(
         span.spanContext.traceId.hexString,
@@ -103,7 +103,7 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'POST',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {'x-request-id': 'order-42'},
       );
       completeServerSpan(started.span, statusCode: 200);
@@ -111,7 +111,7 @@ void main() {
       expect(started.propagation.requestId, equals('order-42'));
       expect(
         spans
-            .findSpanByName('POST /api/cuenta/detalle')!
+            .findSpanByName('POST /api/accounts/detail')!
             .attributes
             .getString('http.request.header.x-request-id'),
         equals('order-42'),
@@ -124,13 +124,13 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'POST',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {},
       );
       completeServerSpan(started.span, statusCode: 503);
 
       expect(
-        spans.findSpanByName('POST /api/cuenta/detalle')!.status,
+        spans.findSpanByName('POST /api/accounts/detail')!.status,
         equals(SpanStatusCode.Error),
       );
     });
@@ -141,13 +141,13 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'POST',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {},
       );
       completeServerSpan(started.span, statusCode: 404);
 
       expect(
-        spans.findSpanByName('POST /api/cuenta/detalle')!.status,
+        spans.findSpanByName('POST /api/accounts/detail')!.status,
         isNot(equals(SpanStatusCode.Error)),
       );
     });
@@ -156,13 +156,13 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'POST',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {},
       );
       completeServerSpan(started.span, error: StateError('boom'));
 
       expect(
-        spans.findSpanByName('POST /api/cuenta/detalle')!.status,
+        spans.findSpanByName('POST /api/accounts/detail')!.status,
         equals(SpanStatusCode.Error),
       );
     });
@@ -172,12 +172,12 @@ void main() {
       final started = startServerSpan(
         tracer: tracer,
         method: 'POST',
-        route: '/api/cuenta/detalle',
+        route: '/api/accounts/detail',
         headers: const {},
       );
       completeServerSpan(started.span);
 
-      final span = spans.findSpanByName('POST /api/cuenta/detalle')!;
+      final span = spans.findSpanByName('POST /api/accounts/detail')!;
 
       expect(span.attributes.getInt('http.response.status_code'), isNull);
       expect(span.status, isNot(equals(SpanStatusCode.Error)));

@@ -398,19 +398,19 @@ describe('DbParameter (0.6.0 typed parameters)', () => {
   });
 
   it('defaults the direction to input when constructed directly', () => {
-    const param = new DbParameter({ name: 'name', value: 'foto.jpg' });
+    const param = new DbParameter({ name: 'name', value: 'photo.jpg' });
     expect(param.direction).toBe(DbParameterDirection.input);
   });
 
   it('flows through DbCommand.parameters unchanged (no DbCommand signature change)', () => {
     const command = new DbCommand({
       kind: DbCommandKind.procedure,
-      text: 'spEliminarFoto',
-      parameters: [DbParameter.input('nombre', 'foto.jpg'), 'positional-still-allowed'],
+      text: 'spDeletePhoto',
+      parameters: [DbParameter.input('name', 'photo.jpg'), 'positional-still-allowed'],
     });
     expect(command.parameters).toHaveLength(2);
     expect(command.parameters[0]).toBeInstanceOf(DbParameter);
-    expect((command.parameters[0] as DbParameter).name).toBe('nombre');
+    expect((command.parameters[0] as DbParameter).name).toBe('name');
     expect(command.parameters[1]).toBe('positional-still-allowed');
   });
 });

@@ -16,19 +16,19 @@ function buildBinaryPlugin(): Plugin {
     },
     setup(host) {
       host.registerRoute({
-        id: 'binary.foto.get',
+        id: 'binary.photo.get',
         method: 'GET',
-        path: '/binarios/foto',
+        path: '/binaries/photo',
         visibility: 'custom',
         openapi: {
-          summary: 'Devuelve el binario de una foto',
-          parameters: [{ name: 'nombre', in: 'query', required: true, schema: { type: 'string' } }],
+          summary: 'Returns the binary of a photo',
+          parameters: [{ name: 'name', in: 'query', required: true, schema: { type: 'string' } }],
           responses: {
             '200': {
-              description: 'Foto encontrada',
+              description: 'Photo found',
               content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } },
             },
-            '404': { description: 'Foto no encontrada' },
+            '404': { description: 'Photo not found' },
           },
         },
         handler: () => ({
@@ -39,9 +39,9 @@ function buildBinaryPlugin(): Plugin {
       });
 
       host.registerRoute({
-        id: 'binary.sin-doc.get',
+        id: 'binary.undocumented.get',
         method: 'GET',
-        path: '/binarios/sin-doc',
+        path: '/binaries/undocumented',
         visibility: 'custom',
         handler: () => ({ status: 200, body: 'ok' }),
       });
@@ -71,9 +71,9 @@ describe('Plugin OpenAPI contributions (ADR-0003)', () => {
       const spec = await request(server).get('/api/openapi.json');
       expect(spec.status).toBe(200);
 
-      const operation = spec.body.paths?.['/api/binarios/foto']?.get;
+      const operation = spec.body.paths?.['/api/binaries/photo']?.get;
       expect(operation).toBeDefined();
-      expect(operation.summary).toBe('Devuelve el binario de una foto');
+      expect(operation.summary).toBe('Returns the binary of a photo');
       expect(operation.responses['200'].content['image/jpeg'].schema.format).toBe('binary');
     } finally {
       await closeServer(server);
@@ -90,7 +90,7 @@ describe('Plugin OpenAPI contributions (ADR-0003)', () => {
       expect(spec.status).toBe(200);
 
       const paths = spec.body.paths ?? {};
-      expect(paths['/api/binarios/sin-doc']).toBeUndefined();
+      expect(paths['/api/binaries/undocumented']).toBeUndefined();
       expect(paths['/api/health']).toBeUndefined();
       expect(paths['/api/openapi.json']).toBeUndefined();
     } finally {
@@ -109,7 +109,7 @@ describe('Plugin OpenAPI contributions (ADR-0003)', () => {
         hostApiVersion: HOST_API_VERSION,
       },
       setup() {
-        /* sin rutas */
+        /* no routes */
       },
       validate(host) {
         captured = host.routes();
@@ -123,12 +123,12 @@ describe('Plugin OpenAPI contributions (ADR-0003)', () => {
 
     const server = await api.serve({ port: 0 });
     try {
-      const fotoRoute = captured.find((route) => route.path === '/api/binarios/foto');
-      expect(fotoRoute).toBeDefined();
-      expect(fotoRoute?.pluginId).toBe('test.binary');
-      expect(fotoRoute?.method).toBe('GET');
-      expect(fotoRoute?.visibility).toBe('custom');
-      expect(fotoRoute?.openapi?.summary).toBe('Devuelve el binario de una foto');
+      const photoRoute = captured.find((route) => route.path === '/api/binaries/photo');
+      expect(photoRoute).toBeDefined();
+      expect(photoRoute?.pluginId).toBe('test.binary');
+      expect(photoRoute?.method).toBe('GET');
+      expect(photoRoute?.visibility).toBe('custom');
+      expect(photoRoute?.openapi?.summary).toBe('Returns the binary of a photo');
     } finally {
       await closeServer(server);
     }
@@ -145,12 +145,12 @@ describe('Plugin OpenAPI contributions (ADR-0003)', () => {
 
     const server = await api.serve({ port: 0 });
     try {
-      await request(server).get('/api/binarios/foto').expect(200);
-      await request(server).get('/api/binarios/foto').expect(200);
+      await request(server).get('/api/binaries/photo').expect(200);
+      await request(server).get('/api/binaries/photo').expect(200);
 
       const metrics = await request(server).get('/api/metrics');
       expect(metrics.status).toBe(200);
-      expect(metrics.text).toContain('route="/api/binarios/foto"');
+      expect(metrics.text).toContain('route="/api/binaries/photo"');
       expect(metrics.text).not.toMatch(/route="UNMATCHED"[^\n]*status_code="200"/);
     } finally {
       await closeServer(server);

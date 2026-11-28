@@ -12,11 +12,11 @@ import { useCaseHandler } from '../../src/core/usecase_handler';
  * class producing an Input" and is not: parameter contravariance requires the class's own constructor
  * parameters to accept `unknown`, and no real class does. A consumer writing the obvious thing —
  *
- *     class DniInput extends Input {
- *       constructor(public readonly dni: string) { super(); }
+ *     class DocumentInput extends Input {
+ *       constructor(public readonly document: string) { super(); }
  *     }
  *
- * — could not pass `DniInput` as `inputClass` without a cast. The framework's own tests never caught
+ * — could not pass `DocumentInput` as `inputClass` without a cast. The framework's own tests never caught
  * it because they only ever declared parameterless constructors, and because `vitest` does not
  * typecheck: `tsc --noEmit` over the test directory was the only thing that could see it, and it was
  * not being run.
@@ -29,18 +29,18 @@ import { useCaseHandler } from '../../src/core/usecase_handler';
  */
 
 // A constructor with a required, typed parameter — the shape that used to be rejected.
-class DniInput extends Input {
+class DocumentInput extends Input {
   @Field.string({ description: 'Document number', example: '12345678' })
-  dni!: string;
+  document!: string;
 
-  constructor(dni: string) {
+  constructor(document: string) {
     super();
-    this.dni = dni;
+    this.document = document;
   }
 }
 
 // Two parameters, one optional, to cover the arity the old signature also rejected.
-class DetalleOutput extends Output {
+class DetailOutput extends Output {
   @Field.string({ description: 'Echo of the input', example: '12345678' })
   echo!: string;
 
@@ -68,8 +68,8 @@ describe('a consumer class with a typed constructor', () => {
     // The compiler is the assertion. This line failed to typecheck while `inputClass` was
     // `abstract new (...args: unknown[]) => Input`.
     const handler = useCaseHandler(
-      (json) => ({ input: new DniInput(String(json['dni'])) }) as never,
-      { inputClass: DniInput },
+      (json) => ({ input: new DocumentInput(String(json['document'])) }) as never,
+      { inputClass: DocumentInput },
     );
 
     expect(typeof handler).toBe('function');
@@ -87,16 +87,16 @@ describe('a consumer class with a typed constructor', () => {
     // The reason `never[]` costs nothing: the type is reflection-only. The framework reads decorator
     // metadata off the constructor and never invokes it, so a signature that cannot be *called* is
     // not a limitation.
-    expect(getFieldMetadata(DniInput).map((field) => field.name)).toContain('dni');
-    expect(getFieldMetadata(DetalleOutput).map((field) => field.name)).toContain('echo');
+    expect(getFieldMetadata(DocumentInput).map((field) => field.name)).toContain('document');
+    expect(getFieldMetadata(DetailOutput).map((field) => field.name)).toContain('echo');
   });
 
   it('the class remains ordinarily constructible by the consumer', () => {
     // The type governs what the framework accepts, not what the consumer can do with their own class.
-    const output = new DetalleOutput('12345678', 'a note');
+    const output = new DetailOutput('12345678', 'a note');
 
     expect(output.statusCode).toBe(200);
     expect(output.describe()).toBe('a note');
-    expect(new DniInput('12345678').dni).toBe('12345678');
+    expect(new DocumentInput('12345678').document).toBe('12345678');
   });
 });

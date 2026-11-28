@@ -57,7 +57,7 @@ class TestSchemaConformance:
 
 class WebhookInput(Input):
     instruction_id: str = Field(description="Payment instruction ID", examples=["20260323ABC"])
-    transfer_details: dict[str, Any] = Field(description="Nested transfer info", examples=[{"amount": 2300, "currency": "PEN"}])
+    transfer_details: dict[str, Any] = Field(description="Nested transfer info", examples=[{"amount": 2300, "currency": "USD"}])
 
 
 class TestSchemaConformanceObjectType:

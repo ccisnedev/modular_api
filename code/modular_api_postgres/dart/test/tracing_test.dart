@@ -56,15 +56,15 @@ void main() {
 
   const selectUsers = DbCommand(
     kind: DbCommandKind.query,
-    text: 'SELECT id, dni FROM cuenta WHERE dni = @dni',
+    text: 'SELECT id, document FROM accounts WHERE document = @document',
     parameters: ['12345678'],
-    label: 'SELECT cuenta',
+    label: 'SELECT accounts',
   );
 
   /// Database spans are children of whatever the request made active, exactly as the client span
   /// in `modular_api_rest_client` is. There is no separate wiring for it.
   Future<void> withinServerSpan(Future<void> Function() body) async {
-    final serverSpan = tracer.startSpan('POST /api/cuenta', kind: SpanKind.server);
+    final serverSpan = tracer.startSpan('POST /api/accounts', kind: SpanKind.server);
     await tracer.withSpanAsync(serverSpan, body);
     serverSpan.end();
   }
@@ -76,7 +76,7 @@ void main() {
       // preferred over anything parsed out of the SQL.
       await withinServerSpan(() async => clientFor().query(selectUsers));
 
-      expect(spans.spanNames, contains('SELECT cuenta'));
+      expect(spans.spanNames, contains('SELECT accounts'));
     });
 
     test('an unlabelled command falls back to operation and namespace', () async {
@@ -94,8 +94,8 @@ void main() {
       // kind=client, not internal: a database call leaves the process.
       await withinServerSpan(() async => clientFor().query(selectUsers));
 
-      final server = spans.findSpanByName('POST /api/cuenta')!;
-      final command = spans.findSpanByName('SELECT cuenta')!;
+      final server = spans.findSpanByName('POST /api/accounts')!;
+      final command = spans.findSpanByName('SELECT accounts')!;
 
       expect(command.kind, equals(SpanKind.client));
       expect(
@@ -110,12 +110,12 @@ void main() {
       // silently against a current backend.
       await withinServerSpan(() async => clientFor().query(selectUsers));
 
-      final attributes = spans.findSpanByName('SELECT cuenta')!.attributes;
+      final attributes = spans.findSpanByName('SELECT accounts')!.attributes;
 
       expect(attributes.getString('db.system.name'), equals('postgresql'));
       expect(attributes.getString('db.namespace'), equals('orders'));
       expect(attributes.getString('db.operation.name'), equals('SELECT'));
-      expect(attributes.getString('db.query.summary'), equals('SELECT cuenta'));
+      expect(attributes.getString('db.query.summary'), equals('SELECT accounts'));
       expect(attributes.getString('server.address'), equals('db.internal'));
       expect(attributes.getInt('server.port'), equals(5432));
     });
@@ -123,7 +123,7 @@ void main() {
     test('emits none of the deprecated database attributes', () async {
       await withinServerSpan(() async => clientFor().query(selectUsers));
 
-      final attributes = spans.findSpanByName('SELECT cuenta')!.attributes;
+      final attributes = spans.findSpanByName('SELECT accounts')!.attributes;
 
       expect(attributes.getString('db.system'), isNull);
       expect(attributes.getString('db.name'), isNull);
@@ -137,7 +137,7 @@ void main() {
       await withinServerSpan(() async => clientFor().query(selectUsers));
 
       expect(
-        spans.findSpanByName('SELECT cuenta')!.attributes.getString('db.system.name'),
+        spans.findSpanByName('SELECT accounts')!.attributes.getString('db.system.name'),
         equals('postgresql'),
       );
     });
@@ -147,7 +147,7 @@ void main() {
 
       expect(
         spans
-            .findSpanByName('SELECT cuenta')!
+            .findSpanByName('SELECT accounts')!
             .attributes
             .getInt('db.response.returned_rows'),
         equals(1),
@@ -160,25 +160,25 @@ void main() {
         await client.execute(
           const DbCommand(
             kind: DbCommandKind.execute,
-            text: 'UPDATE cuenta SET saldo = 0',
-            label: 'UPDATE cuenta',
+            text: 'UPDATE accounts SET balance = 0',
+            label: 'UPDATE accounts',
           ),
         );
         await client.scalar<Object?>(
           const DbCommand(
             kind: DbCommandKind.scalar,
-            text: 'SELECT count(*) FROM cuenta',
-            label: 'COUNT cuenta',
+            text: 'SELECT count(*) FROM accounts',
+            label: 'COUNT accounts',
           ),
         );
       });
 
       expect(
-        spans.findSpanByName('UPDATE cuenta')!.attributes.getString('db.operation.name'),
+        spans.findSpanByName('UPDATE accounts')!.attributes.getString('db.operation.name'),
         equals('UPDATE'),
       );
       expect(
-        spans.findSpanByName('COUNT cuenta')!.attributes.getString('db.operation.name'),
+        spans.findSpanByName('COUNT accounts')!.attributes.getString('db.operation.name'),
         equals('SELECT'),
       );
     });
@@ -209,7 +209,7 @@ void main() {
       await withinServerSpan(() async => clientFor().query(selectUsers));
 
       expect(
-        spans.findSpanByName('SELECT cuenta')!.attributes.getString('db.query.text'),
+        spans.findSpanByName('SELECT accounts')!.attributes.getString('db.query.text'),
         isNull,
       );
     });
@@ -222,8 +222,8 @@ void main() {
       );
 
       expect(
-        spans.findSpanByName('SELECT cuenta')!.attributes.getString('db.query.text'),
-        equals('SELECT id, dni FROM cuenta WHERE dni = @dni'),
+        spans.findSpanByName('SELECT accounts')!.attributes.getString('db.query.text'),
+        equals('SELECT id, document FROM accounts WHERE document = @document'),
       );
     });
 
@@ -236,7 +236,7 @@ void main() {
         ).query(selectUsers),
       );
 
-      final attributes = spans.findSpanByName('SELECT cuenta')!.attributes;
+      final attributes = spans.findSpanByName('SELECT accounts')!.attributes;
 
       for (final attribute in attributes.toList()) {
         expect(attribute.value.toString(), isNot(contains('12345678')));
@@ -258,7 +258,7 @@ void main() {
       // the result. A decorator that only wrapped a try/catch would report every timeout as OK.
       await withinServerSpan(() async => clientFor(failure: failure).query(selectUsers));
 
-      final span = spans.findSpanByName('SELECT cuenta')!;
+      final span = spans.findSpanByName('SELECT accounts')!;
 
       expect(span.status, equals(SpanStatusCode.Error));
       expect(span.attributes.getString('db.response.status_code'), equals('57014'));
@@ -272,14 +272,14 @@ void main() {
           failure: const DbFailure(
             kind: DbFailureKind.constraint,
             code: '23505',
-            message: 'duplicate key value violates unique constraint: dni=12345678',
+            message: 'duplicate key value violates unique constraint: document=12345678',
             retryable: false,
             transient: false,
           ),
         ).query(selectUsers),
       );
 
-      final span = spans.findSpanByName('SELECT cuenta')!;
+      final span = spans.findSpanByName('SELECT accounts')!;
 
       for (final attribute in span.attributes.toList()) {
         expect(attribute.value.toString(), isNot(contains('12345678')));
@@ -289,7 +289,7 @@ void main() {
     test('the span is still ended when the command fails', () async {
       await withinServerSpan(() async => clientFor(failure: failure).query(selectUsers));
 
-      expect(spans.findSpanByName('SELECT cuenta')!.endTime, isNotNull);
+      expect(spans.findSpanByName('SELECT accounts')!.endTime, isNotNull);
     });
   });
 
@@ -317,7 +317,7 @@ void main() {
       );
 
       final transaction = spans.findSpanByName('TRANSACTION orders')!;
-      final command = spans.findSpanByName('SELECT cuenta')!;
+      final command = spans.findSpanByName('SELECT accounts')!;
 
       expect(
         command.spanContext.parentSpanId?.hexString,
@@ -364,7 +364,7 @@ void main() {
       await withinServerSpan(() async => clientFor().query(selectUsers));
 
       final connect = spans.findSpanByName('CONNECT orders')!;
-      final command = spans.findSpanByName('SELECT cuenta')!;
+      final command = spans.findSpanByName('SELECT accounts')!;
 
       expect(connect.endTime!.isAfter(command.startTime), isFalse);
     });
@@ -391,7 +391,7 @@ void main() {
       await withinServerSpan(() async => client.query(selectUsers));
 
       expect(spans.findSpanByName('CONNECT orders')!.status, equals(SpanStatusCode.Error));
-      expect(spans.spanNames, isNot(contains('SELECT cuenta')));
+      expect(spans.spanNames, isNot(contains('SELECT accounts')));
     });
   });
 
@@ -408,7 +408,7 @@ void main() {
         ).query(selectUsers),
       );
 
-      expect(spans.spanNames, isNot(contains('SELECT cuenta')));
+      expect(spans.spanNames, isNot(contains('SELECT accounts')));
     });
 
     test('a wrapped client with no active span emits nothing', () async {

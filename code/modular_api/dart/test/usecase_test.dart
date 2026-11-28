@@ -27,7 +27,7 @@ class SumUseCase implements UseCase<SumInput, SumOutput> {
   Future<SumOutput> execute() async {
     final a = input.a ?? 0;
     final b = input.b ?? 0;
-    return SumOutput(resultado: a + b);
+    return SumOutput(result: a + b);
   }
 }
 
@@ -62,29 +62,29 @@ class SumInput extends Input {
 }
 
 class SumOutput extends Output {
-  final int resultado;
+  final int result;
 
-  SumOutput({required this.resultado});
+  SumOutput({required this.result});
 
   factory SumOutput.fromJson(Map<String, dynamic> json) => SumOutput(
-        resultado: (json['resultado'] is int)
-            ? json['resultado']
-            : int.tryParse((json['resultado'] ?? '').toString()) ?? 0,
+        result: (json['result'] is int)
+            ? json['result']
+            : int.tryParse((json['result'] ?? '').toString()) ?? 0,
       );
 
   @override
   int get statusCode => 200;
 
   @override
-  Map<String, dynamic> toJson() => {'resultado': resultado};
+  Map<String, dynamic> toJson() => {'result': result};
 
   @override
   Map<String, dynamic> toSchema() => {
         'type': 'object',
         'properties': {
-          'resultado': {'type': 'integer'},
+          'result': {'type': 'integer'},
         },
-        'required': ['resultado'],
+        'required': ['result'],
       };
 }
 
@@ -95,7 +95,7 @@ void main() {
       final useCase = SumUseCase(input: SumInput(a: 3, b: 4));
       expect(useCase.validate(), isNull);
       final output = await useCase.execute();
-      expect(output.resultado, equals(7));
+      expect(output.result, equals(7));
     },
   );
 

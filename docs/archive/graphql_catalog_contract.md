@@ -186,12 +186,12 @@ Tokenization rules:
   whitespace, and any other non-alphanumeric character.
 3. After separator-based splitting, each segment is further split on these
   casing boundaries:
-  - lowercase to uppercase transition: `idRetiro` -> `id`, `Retiro`
+  - lowercase to uppercase transition: `idWithdrawal` -> `id`, `Withdrawal`
   - uppercase run followed by a capitalized word:
-    `URLArchivo` -> `URL`, `Archivo`
+    `URLFile` -> `URL`, `File`
 4. Digits stay attached to the current alphanumeric run; digit transitions do
   not create token boundaries by themselves:
-  `cliente2Detalle` -> `cliente2`, `Detalle`
+  `customer2Detail` -> `cliente2`, `Detail`
 5. Acronym tokens are normalized as words during casing:
   `ID` -> `Id`, `URL` -> `Url`
 
@@ -212,11 +212,11 @@ Derived name rules:
 
 Normative examples:
 
-- `vw_Retiro` -> `VwRetiro` -> `vwRetiro` -> `vwRetiroList`
-- `retiro_evento` -> `RetiroEvento` -> `retiroEvento` -> `retiroEventoList`
-- `URL_ARCHIVO` -> `UrlArchivo`
-- `FechaIDCliente` -> `FechaIdCliente`
-- `cliente2Detalle` -> `Cliente2Detalle`
+- `vw_Withdrawal` -> `VwWithdrawal` -> `vwWithdrawal` -> `vwWithdrawalList`
+- `withdrawal_event` -> `WithdrawalEvent` -> `withdrawalEvent` -> `withdrawalEventList`
+- `URL_FILE` -> `UrlFile`
+- `CustomerIDDate` -> `CustomerIdDate`
+- `customer2Detail` -> `Customer2Detail`
 
 ### 1.8 `sourceDigest` definition (v1)
 
@@ -353,23 +353,23 @@ human-reviewable.
     "limit": { "default": 50, "max": 200 }
   },
   "objects": {
-    "ahorro.vw_Retiro": {
+    "savings.vw_Withdrawal": {
       "publish": true,
-      "key": ["idRetiro"],
+      "key": ["idWithdrawal"],
       "relations": [
         {
-          "name": "evento",
+          "name": "event",
           "cardinality": "to-many",
-          "target": "ahorro.RetiroEvento",
-          "via": ["idRetiro"]
+          "target": "savings.WithdrawalEvent",
+          "via": ["idWithdrawal"]
         }
       ]
     },
-    "ahorro.RetiroEvento": {
+    "savings.WithdrawalEvent": {
       "publish": true,
       "fields": {
         "codigoError": { "hidden": true },
-        "mensajeError": { "sensitive": true, "noSort": true }
+        "errorMessage": { "sensitive": true, "noSort": true }
       },
       "limit": { "default": 25, "max": 100 }
     }

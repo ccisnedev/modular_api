@@ -65,42 +65,42 @@ const okHandler = (status = 200): RequestHandler => (_req, res) => {
 
 describe('the server span', () => {
   it('is emitted for a request, named by method and route', async () => {
-    await supertest(appWith(okHandler())).get('/api/cuenta/ping');
+    await supertest(appWith(okHandler())).get('/api/accounts/ping');
 
-    expect(spanNamed('GET /api/cuenta/ping')).toBeDefined();
+    expect(spanNamed('GET /api/accounts/ping')).toBeDefined();
   });
 
   it('is a server span', async () => {
-    await supertest(appWith(okHandler())).get('/api/cuenta/ping');
+    await supertest(appWith(okHandler())).get('/api/accounts/ping');
 
-    expect(spanNamed('GET /api/cuenta/ping')?.kind).toBe(SpanKind.SERVER);
+    expect(spanNamed('GET /api/accounts/ping')?.kind).toBe(SpanKind.SERVER);
   });
 
   it('carries method, path and status code attributes', async () => {
-    await supertest(appWith(okHandler())).get('/api/cuenta/ping');
+    await supertest(appWith(okHandler())).get('/api/accounts/ping');
 
-    const attributes = spanNamed('GET /api/cuenta/ping')?.attributes;
+    const attributes = spanNamed('GET /api/accounts/ping')?.attributes;
 
     expect(attributes?.['http.request.method']).toBe('GET');
-    expect(attributes?.['url.path']).toBe('/api/cuenta/ping');
+    expect(attributes?.['url.path']).toBe('/api/accounts/ping');
     expect(attributes?.['http.response.status_code']).toBe(200);
   });
 
   it('records the request id when the caller sent one', async () => {
     await supertest(appWith(okHandler()))
-      .get('/api/cuenta/ping')
+      .get('/api/accounts/ping')
       .set(REQUEST_ID_HEADER, 'order-42');
 
-    expect(spanNamed('GET /api/cuenta/ping')?.attributes['http.request.header.x-request-id']).toBe(
+    expect(spanNamed('GET /api/accounts/ping')?.attributes['http.request.header.x-request-id']).toBe(
       'order-42',
     );
   });
 
   it('omits the request id attribute when none was sent', async () => {
-    await supertest(appWith(okHandler())).get('/api/cuenta/ping');
+    await supertest(appWith(okHandler())).get('/api/accounts/ping');
 
     expect(
-      spanNamed('GET /api/cuenta/ping')?.attributes['http.request.header.x-request-id'],
+      spanNamed('GET /api/accounts/ping')?.attributes['http.request.header.x-request-id'],
     ).toBeUndefined();
   });
 });
@@ -110,19 +110,19 @@ describe('parenting', () => {
     // The precondition for reading cold start as a gap: our span must attach to the
     // platform's request span rather than starting a new trace.
     await supertest(appWith(okHandler()))
-      .get('/api/cuenta/ping')
+      .get('/api/accounts/ping')
       .set(TRACEPARENT_HEADER, `00-${TRACE_ID}-${PARENT_SPAN_ID}-01`);
 
-    const span = spanNamed('GET /api/cuenta/ping');
+    const span = spanNamed('GET /api/accounts/ping');
 
     expect(span?.spanContext().traceId).toBe(TRACE_ID);
     expect(span?.parentSpanContext?.spanId).toBe(PARENT_SPAN_ID);
   });
 
   it('is a root span when no trace header arrives', async () => {
-    await supertest(appWith(okHandler())).get('/api/cuenta/ping');
+    await supertest(appWith(okHandler())).get('/api/accounts/ping');
 
-    const span = spanNamed('GET /api/cuenta/ping');
+    const span = spanNamed('GET /api/accounts/ping');
 
     expect(span?.spanContext().traceId).not.toBe(TRACE_ID);
     expect(span?.parentSpanContext).toBeUndefined();
@@ -131,17 +131,17 @@ describe('parenting', () => {
 
 describe('status', () => {
   it('a 5xx response sets the span status to error', async () => {
-    await supertest(appWith(okHandler(503))).get('/api/cuenta/ping');
+    await supertest(appWith(okHandler(503))).get('/api/accounts/ping');
 
-    expect(spanNamed('GET /api/cuenta/ping')?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(spanNamed('GET /api/accounts/ping')?.status.code).toBe(SpanStatusCode.ERROR);
   });
 
   it('a 4xx response does not set error status', async () => {
     // A client mistake is not a server failure. Marking 404s as errors makes an
     // error-rate panel useless.
-    await supertest(appWith(okHandler(404))).get('/api/cuenta/ping');
+    await supertest(appWith(okHandler(404))).get('/api/accounts/ping');
 
-    expect(spanNamed('GET /api/cuenta/ping')?.status.code).not.toBe(SpanStatusCode.ERROR);
+    expect(spanNamed('GET /api/accounts/ping')?.status.code).not.toBe(SpanStatusCode.ERROR);
   });
 
   it('a handler that throws still produces an ended span with error status', async () => {
@@ -152,9 +152,9 @@ describe('status', () => {
       throw new Error('boom');
     });
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
-    const span = spanNamed('GET /api/cuenta/ping');
+    const span = spanNamed('GET /api/accounts/ping');
     expect(span).toBeDefined();
     expect(span?.endTime).toBeDefined();
     expect(span?.status.code).toBe(SpanStatusCode.ERROR);
@@ -173,9 +173,9 @@ describe('the span encloses everything inside it', () => {
       next();
     };
 
-    await supertest(appWith(okHandler(), { inner: [pluginMiddleware] })).get('/api/cuenta/ping');
+    await supertest(appWith(okHandler(), { inner: [pluginMiddleware] })).get('/api/accounts/ping');
 
-    const span = spanNamed('GET /api/cuenta/ping');
+    const span = spanNamed('GET /api/accounts/ping');
 
     expect(observedInsidePlugin).toBeDefined();
     expect(span?.startTime).toBeDefined();
@@ -196,9 +196,9 @@ describe('the span encloses everything inside it', () => {
       res.send('ok');
     });
 
-    await supertest(app).get('/api/cuenta/ping');
+    await supertest(app).get('/api/accounts/ping');
 
-    const parent = spanNamed('GET /api/cuenta/ping');
+    const parent = spanNamed('GET /api/accounts/ping');
     const child = spanNamed('downstream.work');
 
     expect(child?.spanContext().traceId).toBe(parent?.spanContext().traceId);
@@ -215,7 +215,7 @@ describe('the span encloses everything inside it', () => {
       res.send('ok');
     });
 
-    await supertest(app).get('/api/cuenta/ping').set(REQUEST_ID_HEADER, 'order-42');
+    await supertest(app).get('/api/accounts/ping').set(REQUEST_ID_HEADER, 'order-42');
 
     expect(spanFromLocals).toBeDefined();
     expect(trace.isSpanContextValid((spanFromLocals as never as { spanContext(): never }).spanContext())).toBe(

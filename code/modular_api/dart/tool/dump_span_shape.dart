@@ -32,19 +32,19 @@ Future<void> main() async {
     title: 'span-shape',
     tracing: TracingOptions(tracerProvider: sdk.OTel.tracerProvider()),
   );
-  api.module('cuenta', (m) {
+  api.module('accounts', (m) {
     m.usecase(
-      'detalle',
-      _DetalleUseCase.fromJson,
-      inputExample: _DetalleInput(dni: '1'),
-      outputExample: _DetalleOutput(echo: '1'),
+      'detail',
+      _DetailUseCase.fromJson,
+      inputExample: _DetailInput(document: '1'),
+      outputExample: _DetailOutput(echo: '1'),
     );
   });
 
   final server = await api.serve(port: 0);
   try {
     await http.post(
-      Uri.parse('http://127.0.0.1:${server.port}/api/cuenta/detalle'),
+      Uri.parse('http://127.0.0.1:${server.port}/api/accounts/detail'),
       headers: {
         'content-type': 'application/json',
         // Sent so `http.request.header.x-request-id` is part of the shape. Without it the
@@ -52,7 +52,7 @@ Future<void> main() async {
         // one attribute whose presence depends on the request.
         'x-request-id': 'parity-fixture',
       },
-      body: jsonEncode({'dni': '12345678'}),
+      body: jsonEncode({'document': '12345678'}),
     );
   } finally {
     await server.close(force: true);
@@ -102,29 +102,29 @@ String? _parentName(APISpan span, List<APISpan> all) {
   return '<unknown>';
 }
 
-class _DetalleInput extends Input {
-  _DetalleInput({required this.dni});
+class _DetailInput extends Input {
+  _DetailInput({required this.document});
 
-  factory _DetalleInput.fromJson(Map<String, dynamic> json) =>
-      _DetalleInput(dni: json['dni'] as String? ?? '');
+  factory _DetailInput.fromJson(Map<String, dynamic> json) =>
+      _DetailInput(document: json['document'] as String? ?? '');
 
-  final String dni;
+  final String document;
 
   @override
-  Map<String, dynamic> toJson() => {'dni': dni};
+  Map<String, dynamic> toJson() => {'document': document};
 
   @override
   Map<String, dynamic> toSchema() => {
         'type': 'object',
         'properties': {
-          'dni': {'type': 'string'},
+          'document': {'type': 'string'},
         },
-        'required': ['dni'],
+        'required': ['document'],
       };
 }
 
-class _DetalleOutput extends Output {
-  _DetalleOutput({required this.echo});
+class _DetailOutput extends Output {
+  _DetailOutput({required this.echo});
 
   final String echo;
 
@@ -150,14 +150,14 @@ class _DetalleOutput extends Output {
 /// server span through ambient context alone is the mechanism `modular_api_rest_client` and
 /// `modular_api_postgres` use, so comparing it across languages compares theirs too — without core
 /// depending on them.
-class _DetalleUseCase implements UseCase<_DetalleInput, _DetalleOutput> {
-  _DetalleUseCase({required this.input});
+class _DetailUseCase implements UseCase<_DetailInput, _DetailOutput> {
+  _DetailUseCase({required this.input});
 
-  static _DetalleUseCase fromJson(Map<String, dynamic> json) =>
-      _DetalleUseCase(input: _DetalleInput.fromJson(json));
+  static _DetailUseCase fromJson(Map<String, dynamic> json) =>
+      _DetailUseCase(input: _DetailInput.fromJson(json));
 
   @override
-  final _DetalleInput input;
+  final _DetailInput input;
 
   @override
   ModularLogger? logger;
@@ -166,11 +166,11 @@ class _DetalleUseCase implements UseCase<_DetalleInput, _DetalleOutput> {
   String? validate() => null;
 
   @override
-  Future<_DetalleOutput> execute() async {
+  Future<_DetailOutput> execute() async {
     final span = OTelAPI.tracerProvider()
         .getTracer('span-shape')
         .startSpan('upstream payments', kind: SpanKind.client);
     span.end();
-    return _DetalleOutput(echo: input.dni);
+    return _DetailOutput(echo: input.document);
   }
 }

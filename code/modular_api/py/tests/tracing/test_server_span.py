@@ -34,7 +34,7 @@ _provider = TracerProvider()
 _provider.add_span_processor(SimpleSpanProcessor(_exporter))
 _tracer = _provider.get_tracer("modular_api")
 
-_ROUTE = "/api/cuenta/detalle"
+_ROUTE = "/api/accounts/detail"
 
 
 @pytest.fixture(autouse=True)

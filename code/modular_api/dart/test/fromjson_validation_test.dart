@@ -92,7 +92,7 @@ void main() {
       expect(
         () => validateJsonFields({
           'id': 'abc',
-          'details': {'amount': 100, 'currency': 'PEN'},
+          'details': {'amount': 100, 'currency': 'USD'},
         }, fields),
         returnsNormally,
       );

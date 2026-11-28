@@ -30,7 +30,7 @@
     "wrappedFailureCode": "wrapped_timeout"
   },
   "command": {
-    "procedureName": "spEliminarFoto",
+    "procedureName": "spDeletePhoto",
     "inputParameter": {
       "name": "id",
       "value": 42,

@@ -17,17 +17,17 @@ from modular_api import (
     RegisteredPluginRouteView,
 )
 
-_FOTO_OPERATION = {
-    "summary": "Devuelve el binario de una foto",
+_PHOTO_OPERATION = {
+    "summary": "Returns the binary of a photo",
     "parameters": [
-        {"name": "nombre", "in": "query", "required": True, "schema": {"type": "string"}},
+        {"name": "name", "in": "query", "required": True, "schema": {"type": "string"}},
     ],
     "responses": {
         "200": {
-            "description": "Foto encontrada",
+            "description": "Photo found",
             "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}},
         },
-        "404": {"description": "Foto no encontrada"},
+        "404": {"description": "Photo not found"},
     },
 }
 
@@ -43,23 +43,23 @@ class BinaryPlugin(Plugin):
     def setup(self, host: PluginHost) -> None:
         host.register_route(
             PluginRoute(
-                id="binary.foto.get",
+                id="binary.photo.get",
                 method="GET",
-                path="/binarios/foto",
+                path="/binaries/photo",
                 visibility="custom",
                 handler=lambda _context: {
                     "status": 200,
                     "headers": {"content-type": "image/jpeg"},
                     "body": b"\xff\xd8\xff\xe0",
                 },
-                openapi=_FOTO_OPERATION,
+                openapi=_PHOTO_OPERATION,
             )
         )
         host.register_route(
             PluginRoute(
-                id="binary.sin-doc.get",
+                id="binary.undocumented.get",
                 method="GET",
-                path="/binarios/sin-doc",
+                path="/binaries/undocumented",
                 visibility="custom",
                 handler=lambda _context: {"status": 200, "body": "ok"},
             )
@@ -78,7 +78,7 @@ class ObserverPlugin(Plugin):
         self.captured: list[RegisteredPluginRouteView] = []
 
     def setup(self, host: PluginHost) -> None:
-        pass  # sin rutas
+        pass  # no routes
 
     def validate(self, host: PluginHost) -> list[PluginValidationResult]:
         self.captured = host.routes()
@@ -93,9 +93,9 @@ def test_documents_plugin_routes_that_declare_an_openapi_operation() -> None:
     spec = client.get("/api/openapi.json")
     assert spec.status_code == 200
 
-    operation = spec.json()["paths"].get("/api/binarios/foto", {}).get("get")
+    operation = spec.json()["paths"].get("/api/binaries/photo", {}).get("get")
     assert operation is not None
-    assert operation["summary"] == "Devuelve el binario de una foto"
+    assert operation["summary"] == "Returns the binary of a photo"
     assert operation["responses"]["200"]["content"]["image/jpeg"]["schema"]["format"] == "binary"
 
 
@@ -108,7 +108,7 @@ def test_does_not_document_routes_without_openapi_nor_operational_routes() -> No
     assert spec.status_code == 200
 
     paths = spec.json().get("paths", {})
-    assert "/api/binarios/sin-doc" not in paths
+    assert "/api/binaries/undocumented" not in paths
     assert "/api/health" not in paths
     assert "/api/openapi.json" not in paths
 
@@ -121,16 +121,16 @@ def test_exposes_registered_plugin_routes_through_the_host_routes_view() -> None
 
     api.build()
 
-    foto_route = next(
-        (route for route in observer.captured if route.path == "/api/binarios/foto"),
+    photo_route = next(
+        (route for route in observer.captured if route.path == "/api/binaries/photo"),
         None,
     )
-    assert foto_route is not None
-    assert foto_route.plugin_id == "test.binary"
-    assert foto_route.method == "GET"
-    assert foto_route.visibility == "custom"
-    assert foto_route.openapi is not None
-    assert foto_route.openapi["summary"] == "Devuelve el binario de una foto"
+    assert photo_route is not None
+    assert photo_route.plugin_id == "test.binary"
+    assert photo_route.method == "GET"
+    assert photo_route.visibility == "custom"
+    assert photo_route.openapi is not None
+    assert photo_route.openapi["summary"] == "Returns the binary of a photo"
 
 
 def test_labels_plugin_routes_with_their_real_path_in_http_requests_total() -> None:
@@ -143,10 +143,10 @@ def test_labels_plugin_routes_with_their_real_path_in_http_requests_total() -> N
     api.plugin(BinaryPlugin())
 
     client = TestClient(api.build())
-    assert client.get("/api/binarios/foto").status_code == 200
-    assert client.get("/api/binarios/foto").status_code == 200
+    assert client.get("/api/binaries/photo").status_code == 200
+    assert client.get("/api/binaries/photo").status_code == 200
 
     metrics = client.get("/api/metrics")
     assert metrics.status_code == 200
-    assert 'route="/api/binarios/foto"' in metrics.text
+    assert 'route="/api/binaries/photo"' in metrics.text
     assert re.search(r'route="UNMATCHED"[^\n]*status_code="200"', metrics.text) is None

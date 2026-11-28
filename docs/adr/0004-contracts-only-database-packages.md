@@ -59,7 +59,7 @@ adapter, not the package.
 
 ## Consequences
 
-- **The application owns a small adapter** (~150 lines, validated in production by the Fotos API).
+- **The application owns a small adapter** (~150 lines, validated in production by the Photos API).
   This is the canonical usage pattern, not transitional scaffolding.
 - **Maximum freedom, minimum surface** — consumers pick any engine and driver; the framework
   carries no driver dependency, version skew, or transitive footprint.

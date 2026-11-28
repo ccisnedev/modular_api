@@ -62,9 +62,9 @@ JSON parser, and is independent for each `ModularApi` instance. A use case can
 declare its own limit, which overrides the instance value for that use case only:
 
 ```ts
-m.usecase('verificar', Verificar.fromJson, {
-  inputClass: VerificarInput,
-  outputClass: VerificarOutput,
+m.usecase('verify', Verify.fromJson, {
+  inputClass: VerifyInput,
+  outputClass: VerifyOutput,
   jsonBodyLimit: '2mb',
 });
 ```

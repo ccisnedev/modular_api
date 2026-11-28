@@ -405,9 +405,9 @@ losing telemetry is bad, failing to stop is worse.
 
 | Span | Kind | Where it comes from |
 |---|---|---|
-| `POST /api/cuenta/detalle` | server | the host, outside every plugin middleware |
+| `POST /api/accounts/detail` | server | the host, outside every plugin middleware |
 | `POST get-account-detail` | client | `macss-modular-api-rest-client`, per outbound call |
-| `SELECT cuenta` | client | `macss-modular-api-postgres`, per command |
+| `SELECT accounts` | client | `macss-modular-api-postgres`, per command |
 | `TRANSACTION orders` | client | `macss-modular-api-postgres`, per transaction |
 | `CONNECT orders` | client | `macss-modular-api-postgres`, per session acquisition |
 

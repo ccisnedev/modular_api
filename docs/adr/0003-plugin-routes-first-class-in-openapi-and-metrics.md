@@ -13,7 +13,7 @@ The plugin host lets plugins register public routes (`host.registerRoute`) under
 (serve an image as a `Buffer` with its own `Content-Type`, accept multipart uploads), which the
 JSON-only use case core deliberately does not cover.
 
-During the migration of the Fotos API (first real consumer of the plugin host on 0.4.8), a
+During the migration of the Photos API (first real consumer of the plugin host on 0.4.8), a
 specification experiment produced three findings with evidence:
 
 1. **Plugin routes do not appear in `/openapi.json` or `/docs`.** The OpenAPI spec is built solely
@@ -53,7 +53,7 @@ Plugin routes become first-class citizens of the operational surfaces:
 4. **The MetricsPlugin recognizes plugin routes.** Registered plugin route paths join
    `registeredPaths`, so plugin routes receive their real route label instead of `UNMATCHED`.
 
-These changes are part of the 0.5.0 line. TypeScript ships first (validated by the Fotos API as
+These changes are part of the 0.5.0 line. TypeScript ships first (validated by the Photos API as
 the real-world consumer, using a local `file:` dependency during development); Dart and Python
 reach parity within the synchronized 0.5.0 release (per ADR-0002).
 

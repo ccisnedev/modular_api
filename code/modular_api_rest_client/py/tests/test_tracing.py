@@ -1,7 +1,7 @@
 """Python mirror of ``test/tracing_test.dart``.
 
 **This is the stage that satisfies G7.** Its
-``POST /api/cuenta/get-account-detail`` performs no database work at all — it is an HTTP
+``POST /api/accounts/get-account-detail`` performs no database work at all — it is an HTTP
 proxy to an upstream ``payments`` service (runbook D17) — so the client span is what shows
 whether those 8–20 second bursts are spent in the outbound call or before it.
 
@@ -157,7 +157,7 @@ def _call(client: HttpServiceClient, operation_id: str = "get-account-detail"): 
             operation_id=operation_id,
             method="POST",
             path=operation_id,
-            body={"dni": "12345678"},
+            body={"document": "12345678"},
         ),
         decoder=lambda json_value: json_value,
     )
@@ -165,7 +165,7 @@ def _call(client: HttpServiceClient, operation_id: str = "get-account-detail"): 
 
 def _within_server_span(body) -> None:  # noqa: ANN001
     server_span = _tracer.start_span(
-        "POST /api/cuenta/get-account-detail", kind=SpanKind.SERVER
+        "POST /api/accounts/get-account-detail", kind=SpanKind.SERVER
     )
     with trace.use_span(server_span, end_on_exit=True):
         body()
@@ -183,7 +183,7 @@ def test_emits_a_client_span_named_by_method_and_operation() -> None:
 def test_the_client_span_is_kind_client_and_a_child_of_the_server_span() -> None:
     _within_server_span(lambda: _call(_client()))
 
-    server = _require_span("POST /api/cuenta/get-account-detail")
+    server = _require_span("POST /api/accounts/get-account-detail")
     client = _require_span("POST get-account-detail")
 
     assert client.kind is SpanKind.CLIENT

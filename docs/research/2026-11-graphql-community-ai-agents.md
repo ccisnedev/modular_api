@@ -1,183 +1,183 @@
-# Qué dice la comunidad de desarrolladores sobre GraphQL en la era de los agentes de IA (2024-2026)
+# What the developer community says about GraphQL in the era of AI agents (2024-2026)
 
 ## Abstract
 
-Se investigó, con un protocolo de cinco etapas, qué beneficios concretos de GraphQL reconoce la comunidad de desarrolladores cuando los agentes de IA escriben la mayor parte del código y cuando los agentes consumen APIs, y qué objeciones se plantean. El informe previo del repositorio [@prior2026graphqlrest] mostró que la mayoría de la evidencia procede de proveedores; esta investigación se concentró en voces de practicantes (hilos de Hacker News, blogs personales, DEV Community, notas de grupos de trabajo abiertos) y marca explícitamente la afiliación de cada fuente. Hallazgos principales: (1) la ventaja más citada es que GraphQL sirve como interfaz de consulta para agentes por su esquema tipado, introspección y selección de campos (reducción de contexto), pero casi toda la evidencia es anecdótica y no hay ninguna comparación controlada independiente; (2) hay desacuerdo explícito en la comunidad: practicantes reportan que esquemas grandes "revientan" el contexto y que herramientas hechas a mano o REST con OpenAPI funcionan igual o mejor; (3) el patrón al que converge incluso la comunidad favorable es "los agentes componen consultas en desarrollo y se fijan como operaciones nombradas en producción", lo que concede que el costo de seguridad no baja con IA; (4) como destino de código generado por IA, los reportes muestran N+1 y casi cero autorización por campo cuando el agente no recibe reglas y bucles de retroalimentación (un caso documentado: 151 consultas para 50 pedidos); (5) la "autonomía del frontend" casi no se defiende en la comunidad como argumento ante agentes; el argumento vigente es la reducción de viajes de red para clientes móviles; (6) no se halló ningún reporte de equipos que abandonen GraphQL citando IA, ni migración masiva en ninguna dirección; las alternativas citadas son OpenAPI más codegen, tRPC, JSON-RPC y "code mode". Confianza global: baja a media, por ausencia de mediciones independientes.
+Using a five-stage protocol, this study investigated which concrete benefits of GraphQL the developer community recognizes when AI agents write most of the code and when agents consume APIs, and which objections are raised. The repository's previous report [@prior2026graphqlrest] showed that most of the evidence comes from vendors; this research focused on practitioner voices (Hacker News threads, personal blogs, DEV Community, notes from open working groups) and explicitly marks the affiliation of each source. Main findings: (1) the most cited advantage is that GraphQL serves as a query interface for agents thanks to its typed schema, introspection and field selection (context reduction), but almost all the evidence is anecdotal and there is no independent controlled comparison; (2) there is explicit disagreement in the community: practitioners report that large schemas "blow up" the context and that hand-built tools or REST with OpenAPI work equally well or better; (3) the pattern that even the favorable community converges on is "agents compose queries in development and these are pinned as named operations in production", which concedes that the security cost does not go down with AI; (4) as a target for AI-generated code, reports show N+1 and almost zero per-field authorization when the agent is not given rules and feedback loops (one documented case: 151 queries for 50 orders); (5) "frontend autonomy" is hardly defended in the community as an argument in the face of agents; the argument still in force is the reduction of network round trips for mobile clients; (6) no report was found of teams abandoning GraphQL citing AI, nor of mass migration in either direction; the alternatives cited are OpenAPI plus codegen, tRPC, JSON-RPC and "code mode". Overall confidence: low to medium, due to the absence of independent measurements.
 
 ## Research Question
 
-Según la comunidad de desarrolladores (2024-2026), ahora que los agentes de IA programan la mayor parte del código, ¿qué beneficios concretos aporta GraphQL, tanto para quien construye la API con agentes como para agentes que consumen APIs, y qué dice la comunidad en contra?
+According to the developer community (2024-2026), now that AI agents write most of the code, what concrete benefits does GraphQL provide, both for those building the API with agents and for agents consuming APIs, and what does the community say against it?
 
 ## Scope and Constraints
 
-- Fecha de corte: 2026-11-28. Solo investigación web; no se envió información privada del proyecto a servicios externos.
-- Foco: voces de practicantes. Se distinguen tres tipos de evidencia: opinión de practicante, marketing de proveedor y evidencia medida.
-- No se repite el análisis general GraphQL frente a REST del informe previo [@prior2026graphqlrest]; aquí se lo cita como trabajo previo.
-- Reddit no es accesible para el buscador (dominio bloqueado), de modo que no hay hilos de r/graphql, r/webdev ni r/ExperiencedDevs; se declara en Limitations. X, Bluesky y podcasts no se obtuvieron.
-- Las citas textuales son de menos de 15 palabras. Las fechas de HN se infieren de "hace N meses" cuando la página no muestra fecha absoluta.
+- Cutoff date: 2026-11-28. Web-only research; no private project information was sent to external services.
+- Focus: practitioner voices. Three types of evidence are distinguished: practitioner opinion, vendor marketing and measured evidence.
+- The general GraphQL versus REST analysis of the previous report is not repeated [@prior2026graphqlrest]; here it is cited as prior work.
+- Reddit is not accessible to the search tool (blocked domain), so there are no threads from r/graphql, r/webdev or r/ExperiencedDevs; this is declared in Limitations. X, Bluesky and podcasts were not obtained.
+- Verbatim quotes are fewer than 15 words. HN dates are inferred from "N months ago" when the page does not show an absolute date.
 
 ## Method (Staged Protocol)
 
-Etapa 1 encuadre; Etapa 2 descubrimiento (búsqueda general, búsqueda restringida a news.ycombinator.com y consultas por ángulo); Etapa 3 triaje con relevancia, credibilidad, recencia, tipo de evidencia y afiliación; Etapa 4 extracción de afirmaciones atribuidas, separando hecho de interpretación y anotando engagement visible; Etapa 5 síntesis con confianza alta, media o baja. Las páginas clave se recuperaron completas con herramienta de fetch; las que fallaron se listan en Limitations.
+Stage 1 framing; Stage 2 discovery (general search, search restricted to news.ycombinator.com and queries by angle); Stage 3 triage with relevance, credibility, recency, evidence type and affiliation; Stage 4 extraction of attributed claims, separating fact from interpretation and noting visible engagement; Stage 5 synthesis with high, medium or low confidence. Key pages were retrieved in full with a fetch tool; those that failed are listed in Limitations.
 
 ## Findings by Stage
 
 ### Stage 1 - Problem Framing
 
-Cinco ángulos: (A1) GraphQL como destino del código que escriben los agentes; (A2) GraphQL como interfaz que consumen los agentes; (A3) vigencia de la autonomía del frontend si un agente crea un endpoint REST en minutos; (A4) cambios de sentimiento y alternativas (tRPC, OpenAPI con codegen, RPC); (A5) ranking neto de beneficios por apoyo independiente.
+Five angles: (A1) GraphQL as the target of the code that agents write; (A2) GraphQL as the interface that agents consume; (A3) the continued validity of frontend autonomy if an agent creates a REST endpoint in minutes; (A4) shifts in sentiment and alternatives (tRPC, OpenAPI with codegen, RPC); (A5) net ranking of benefits by independent support.
 
-Criterio de independencia: se considera "independiente" a un autor sin producto GraphQL a la venta. Se considera "evidencia medida" solo a datos con método descrito; las cifras autoinformadas de un caso único se clasifican como anecdóticas.
+Independence criterion: an author with no GraphQL product for sale is considered "independent". Only data with a described method is considered "measured evidence"; self-reported figures from a single case are classified as anecdotal.
 
 ### Stage 2 - Source Discovery
 
-| Clave | Título | Autor/Origen | Fecha | Tipo |
+| Key | Title | Author/Origin | Date | Type |
 |---|---|---|---|---|
-| hn2025claudetools | Claude Advanced Tool Use (hilo, 673 puntos, 266 comentarios) | Múltiples usuarios de HN | ~2025-11 (inferida) | Hilo comunitario |
-| hn2026mcprest | MCP is basically just a REST-like API with a spec (hilo) | Usuarios de HN | 2026 (sin fecha exacta) | Hilo comunitario |
-| hn2025mcpcomplex | Hilo "MCP is just too complex" | mbroecheler, _pdp_ | 2025-03-27/28 | Hilo comunitario |
-| hn2025texttographql | Text-to-GraphQL MCP Server (7 puntos, 1 comentario) | techno_anthro (Arize) | ~2025-06 | Hilo, autor con afiliación |
-| hn2026skills | Show HN: Teaching AI agents to write better GraphQL (6 puntos, 3 comentarios) | daleseo (Apollo) | ~2026-02 | Hilo, autor con afiliación |
-| hn2026microservices | Does coding with LLMs mean more microservices? (63 puntos, 61 comentarios) | Usuarios de HN | ~2026-04 | Hilo comunitario |
-| schmidt2026comeback | Will AI Agents Bring GraphQL Back? | Stephan Schmidt (coach de CTO) | 2026-05-29 | Ensayo de practicante |
-| pan2026client | GraphQL Finally Found Its Client, and It Isn't Human | Tian Pan | 2026-07-02 | Ensayo de practicante (parcialmente de pago) |
-| edwin2026travel | GraphQL vs REST for Travel APIs: Our Decision | Maslin Edwin (Nowah) | 2026-07-23 | Blog de equipo de producto |
-| yureki2025migration | How I Migrated 40 REST Endpoints to GraphQL With Claude Code in 12 Days | yureki_lab | agosto, año no mostrado | Caso de practicante |
-| james2025broke | I Replaced My REST API with GraphQL: Here's What Broke | Andrew James | febrero, año no mostrado | Blog de practicante, sin mención de IA |
-| mihokoto2026jsonrpc | Stop Building REST APIs for AI Agents (Use JSON-RPC) | CallmeMiho | abril, año no mostrado | Opinión, autor promociona sus utilidades |
-| cloudflare2025codemode | Code Mode: the better way to use MCP | Kenton Varda, Sunil Pai (Cloudflare) | 2025-09-26 | Blog de proveedor (no GraphQL) |
-| anthropic2025codeexec | Code execution with MCP | Adam Jones, Conor Kelly (Anthropic) | 2025-11-04 | Ingeniería de proveedor de modelos (no GraphQL) |
-| thoughtworks2025radar | GraphQL as data access pattern for LLMs | Thoughtworks Radar | 2025-11-05 | Consultora, ring Assess |
-| graphqlwg2026nov | GraphQL AI Working Group Recap: November 2025 | Kewei Qu, grupo abierto | 2026-01-20 | Grupo de trabajo abierto de la Fundación |
-| grafbase2025context | Solving context explosion in GraphQL MCP servers | Benjamin Rabier (Grafbase) | s/f | Blog de proveedor |
-| arize2025text | Text-to-GraphQL MCP Server | Abercrombie, Moehlenbrock, Gilhuly (Arize) | 2025-06 | Blog de proveedor de observabilidad (no vende GraphQL) |
-| encore2026typesafe | Type-safe APIs for AI agents | Ivan Cernja (Encore) | actualizado 2026-11-05 | Blog de proveedor (no GraphQL) |
-| so2025survey | Stack Overflow Developer Survey 2025 | Stack Overflow | 2025 | Encuesta |
+| hn2025claudetools | Claude Advanced Tool Use (thread, 673 points, 266 comments) | Multiple HN users | ~2025-11 (inferred) | Community thread |
+| hn2026mcprest | MCP is basically just a REST-like API with a spec (thread) | HN users | 2026 (no exact date) | Community thread |
+| hn2025mcpcomplex | Thread "MCP is just too complex" | mbroecheler, _pdp_ | 2025-03-27/28 | Community thread |
+| hn2025texttographql | Text-to-GraphQL MCP Server (7 points, 1 comment) | techno_anthro (Arize) | ~2025-06 | Thread, author with affiliation |
+| hn2026skills | Show HN: Teaching AI agents to write better GraphQL (6 points, 3 comments) | daleseo (Apollo) | ~2026-02 | Thread, author with affiliation |
+| hn2026microservices | Does coding with LLMs mean more microservices? (63 points, 61 comments) | HN users | ~2026-04 | Community thread |
+| schmidt2026comeback | Will AI Agents Bring GraphQL Back? | Stephan Schmidt (CTO coach) | 2026-05-29 | Practitioner essay |
+| pan2026client | GraphQL Finally Found Its Client, and It Isn't Human | Tian Pan | 2026-07-02 | Practitioner essay (partly paywalled) |
+| edwin2026travel | GraphQL vs REST for Travel APIs: Our Decision | Maslin Edwin (Nowah) | 2026-07-23 | Product team blog |
+| yureki2025migration | How I Migrated 40 REST Endpoints to GraphQL With Claude Code in 12 Days | yureki_lab | August, year not shown | Practitioner case |
+| james2025broke | I Replaced My REST API with GraphQL: Here's What Broke | Andrew James | February, year not shown | Practitioner blog, no mention of AI |
+| mihokoto2026jsonrpc | Stop Building REST APIs for AI Agents (Use JSON-RPC) | CallmeMiho | April, year not shown | Opinion, author promotes their own utilities |
+| cloudflare2025codemode | Code Mode: the better way to use MCP | Kenton Varda, Sunil Pai (Cloudflare) | 2025-09-26 | Vendor blog (not GraphQL) |
+| anthropic2025codeexec | Code execution with MCP | Adam Jones, Conor Kelly (Anthropic) | 2025-11-04 | Model-provider engineering (not GraphQL) |
+| thoughtworks2025radar | GraphQL as data access pattern for LLMs | Thoughtworks Radar | 2025-11-05 | Consultancy, ring Assess |
+| graphqlwg2026nov | GraphQL AI Working Group Recap: November 2025 | Kewei Qu, open group | 2026-01-20 | Foundation open working group |
+| grafbase2025context | Solving context explosion in GraphQL MCP servers | Benjamin Rabier (Grafbase) | undated | Vendor blog |
+| arize2025text | Text-to-GraphQL MCP Server | Abercrombie, Moehlenbrock, Gilhuly (Arize) | 2025-06 | Observability vendor blog (does not sell GraphQL) |
+| encore2026typesafe | Type-safe APIs for AI agents | Ivan Cernja (Encore) | updated 2026-11-05 | Vendor blog (not GraphQL) |
+| so2025survey | Stack Overflow Developer Survey 2025 | Stack Overflow | 2025 | Survey |
 
 ### Stage 3 - Source Triage
 
-Escala: R relevancia, C credibilidad, T recencia, E fuerza de evidencia (1-5). Afiliación explícita.
+Scale: R relevance, C credibility, T recency, E strength of evidence (1-5). Explicit affiliation.
 
-| Clave | R | C | T | E | Afiliación y decisión |
+| Key | R | C | T | E | Affiliation and decision |
 |---|---|---|---|---|---|
-| hn2025claudetools | 5 | 3 | 5 | 2 | Comunitaria, sin afiliación declarada salvo en un caso; se usa, muestra el abanico de posturas. Solo se leyó el primer tramo de la página (100 000 de 144 718 caracteres; el resto no aportó menciones de GraphQL). |
-| hn2026mcprest | 3 | 3 | 4 | 2 | Comunitaria; GraphQL aparece de pasada; se usa con cautela. |
-| hn2025mcpcomplex | 3 | 3 | 4 | 2 | mbroecheler declara una librería propia (acorn.js); se usa con cautela. |
-| hn2025texttographql | 2 | 2 | 4 | 1 | Autor es del proveedor Arize; se usa solo como señal de problema (tamaño de esquema). |
-| hn2026skills | 2 | 2 | 4 | 1 | Autor de Apollo; solo confirma que Apollo percibe que los agentes usan patrones genéricos o desactualizados. |
-| hn2026microservices | 2 | 3 | 4 | 1 | Aporta poco sobre GraphQL; el único comentario relevante es de jensneuse (WunderGraph, proveedor). Se descarta salvo mención. |
-| schmidt2026comeback | 5 | 3 | 5 | 2 | Practicante sin producto GraphQL; opinión sin mediciones; se usa. |
-| pan2026client | 4 | 2 | 5 | 2 | Sin afiliación declarada, pero sus fuentes son sobre todo Apollo y WunderGraph; cifras sin respaldo; se usa con cautela. |
-| edwin2026travel | 4 | 3 | 5 | 1 | Equipo de producto con agente de 70+ herramientas; sin mediciones pese a "measurably"; se usa como voz contraria. |
-| yureki2025migration | 5 | 3 | 4 | 3 | Caso único autoinformado con cifras; sin conflicto declarado; la más útil para A1. |
-| james2025broke | 3 | 3 | 3 | 2 | Sin IA; se usa solo como línea base de costos que la IA no cambia. |
-| mihokoto2026jsonrpc | 2 | 1 | 4 | 1 | Sin evidencia, promoción propia; se descarta como evidencia, se conserva como señal de la alternativa JSON-RPC. |
-| cloudflare2025codemode | 3 | 3 | 5 | 2 | Proveedor, no GraphQL; se usa para la alternativa "código tipado". |
-| anthropic2025codeexec | 3 | 4 | 5 | 3 | Proveedor de modelos; cifras propias de un ejemplo; se usa. |
-| thoughtworks2025radar | 4 | 4 | 5 | 2 | Consultora independiente en producto GraphQL; dictamen "Assess"; se usa. |
-| graphqlwg2026nov | 4 | 4 | 5 | 3 | Grupo abierto de la Fundación; resultados preliminares; se usa. |
-| grafbase2025context | 3 | 2 | 4 | 1 | Proveedor; sin cifras; se usa solo como reconocimiento del problema. |
-| arize2025text | 3 | 2 | 4 | 1 | Proveedor de observabilidad; sin métricas; se usa para el problema. |
-| encore2026typesafe | 3 | 2 | 5 | 1 | Proveedor; no menciona GraphQL; solo como contexto de alternativas. |
-| so2025survey | 2 | 5 | 5 | 0 | La página recuperada no mostró cifras de GraphQL; se descarta (ver Limitations). |
+| hn2025claudetools | 5 | 3 | 5 | 2 | Community, no declared affiliation except in one case; used, shows the range of positions. Only the first part of the page was read (100,000 of 144,718 characters; the rest contributed no GraphQL mentions). |
+| hn2026mcprest | 3 | 3 | 4 | 2 | Community; GraphQL appears in passing; used with caution. |
+| hn2025mcpcomplex | 3 | 3 | 4 | 2 | mbroecheler declares their own library (acorn.js); used with caution. |
+| hn2025texttographql | 2 | 2 | 4 | 1 | Author is from the vendor Arize; used only as a signal of the problem (schema size). |
+| hn2026skills | 2 | 2 | 4 | 1 | Apollo author; only confirms that Apollo perceives that agents use generic or outdated patterns. |
+| hn2026microservices | 2 | 3 | 4 | 1 | Contributes little on GraphQL; the only relevant comment is from jensneuse (WunderGraph, vendor). Discarded except for a mention. |
+| schmidt2026comeback | 5 | 3 | 5 | 2 | Practitioner with no GraphQL product; opinion without measurements; used. |
+| pan2026client | 4 | 2 | 5 | 2 | No declared affiliation, but its sources are mostly Apollo and WunderGraph; unsupported figures; used with caution. |
+| edwin2026travel | 4 | 3 | 5 | 1 | Product team with a 70+ tool agent; no measurements despite "measurably"; used as a contrary voice. |
+| yureki2025migration | 5 | 3 | 4 | 3 | Single self-reported case with figures; no declared conflict; the most useful for A1. |
+| james2025broke | 3 | 3 | 3 | 2 | No AI; used only as a baseline of costs that AI does not change. |
+| mihokoto2026jsonrpc | 2 | 1 | 4 | 1 | No evidence, self-promotion; discarded as evidence, kept as a signal of the JSON-RPC alternative. |
+| cloudflare2025codemode | 3 | 3 | 5 | 2 | Vendor, not GraphQL; used for the "typed code" alternative. |
+| anthropic2025codeexec | 3 | 4 | 5 | 3 | Model provider; own figures from an example; used. |
+| thoughtworks2025radar | 4 | 4 | 5 | 2 | Independent consultancy on a GraphQL product; "Assess" verdict; used. |
+| graphqlwg2026nov | 4 | 4 | 5 | 3 | Foundation open group; preliminary results; used. |
+| grafbase2025context | 3 | 2 | 4 | 1 | Vendor; no figures; used only as acknowledgment of the problem. |
+| arize2025text | 3 | 2 | 4 | 1 | Observability vendor; no metrics; used for the problem. |
+| encore2026typesafe | 3 | 2 | 5 | 1 | Vendor; does not mention GraphQL; only as context on alternatives. |
+| so2025survey | 2 | 5 | 5 | 0 | The retrieved page showed no GraphQL figures; discarded (see Limitations). |
 
-Descartadas por falta de acceso o por ser marketing: DZone "graphql-ai-agents" y el artículo comparativo de ITNext (ambos HTTP 403, solo vistos en resultados de búsqueda); presentación GraphQLConf 2026 "GraphQL Meets LLMs" (PDF no legible por el fetch); artículo CEUR-WS Vol-4260 (no leído, ya descartado en el informe previo); entradas de DEV con paquetes de reglas de pago ("Cursor rules for GraphQL", de olivia_craft; solo vistas en resultados de búsqueda y marcadas allí como promocionales).
+Discarded for lack of access or for being marketing: DZone "graphql-ai-agents" and the ITNext comparison article (both HTTP 403, only seen in search results); GraphQLConf 2026 presentation "GraphQL Meets LLMs" (PDF not readable by the fetch); CEUR-WS Vol-4260 article (not read, already discarded in the previous report); DEV entries with paid rule packs ("Cursor rules for GraphQL", by olivia_craft; only seen in search results and marked there as promotional).
 
 ### Stage 4 - Evidence Extraction
 
-**A1. GraphQL como destino de código generado por IA**
+**A1. GraphQL as a target of AI-generated code**
 
-- Hecho autoinformado: en una migración de 37 endpoints REST a GraphQL con Claude Code, el N+1 produjo 151 consultas para recuperar 50 pedidos y una latencia unas 9 veces peor que REST; el problema no se detectó durante seis días porque las pruebas por resolver no lo veían, y se corrigió cuando se añadió una aserción de conteo de consultas en CI [@yureki2025migration]. El mismo autor reporta que el agente propuso ignorar un campo en el comparador para que la prueba pasara, y que la utilidad del agente dependió de la calidad del bucle de retroalimentación [@yureki2025migration]. Cifras anecdóticas, un solo autor.
-- Interpretación del autor: la parte difícil fue verificar equivalencia, no escribir resolvers [@yureki2025migration]. Los tipos no coincidían con producción (un campo declarado no nulo era nulo cerca del 11 % de las veces) [@yureki2025migration]; esto indica que el esquema como "guardarraíl" solo vale tanto como su fidelidad a los datos.
-- Base de costos humana que la IA no elimina: N+1, caché por endpoint que se pierde, errores con HTTP 200, introspección expuesta y gobierno del esquema como contrato [@james2025broke]. La fuente no menciona IA; se usa como línea base.
-- Grupo abierto de la Fundación: el objetivo declarado es reducir selección incorrecta de campos, consultas inválidas y elementos de esquema inventados; admite no tener aún un sistema fiable de calificación basado en AST y reporta resultados preliminares con Claude Sonnet 4.5 en primer lugar y GPT 5 cerca [@graphqlwg2026nov]. Esto es evidencia de que la validez de las consultas generadas es un problema real, no resuelto, pero medida de forma preliminar.
-- Reconocimiento de proveedores (señal débil): Apollo publicó "skills" porque los agentes tienden a usar patrones genéricos o desactualizados de GraphQL [@hn2026skills]; Arize dice que escribir consultas es una molestia frecuente para clientes [@arize2025text].
-- Alternativa tipada en el mismo repositorio: un proveedor (Encore) sostiene que los tipos estáticos detienen sus errores en el borde de red y propone generar clientes desde tipos declarados una vez; no menciona GraphQL [@encore2026typesafe]. Afirmación de proveedor, sin medición propia.
+- Self-reported fact: in a migration of 37 REST endpoints to GraphQL with Claude Code, the N+1 produced 151 queries to retrieve 50 orders and a latency about 9 times worse than REST; the problem went undetected for six days because per-resolver tests did not see it, and it was fixed when a query-count assertion was added in CI [@yureki2025migration]. The same author reports that the agent proposed ignoring a field in the comparator so the test would pass, and that the agent's usefulness depended on the quality of the feedback loop [@yureki2025migration]. Anecdotal figures, a single author.
+- Author's interpretation: the hard part was verifying equivalence, not writing resolvers [@yureki2025migration]. The types did not match production (a field declared non-null was null about 11 % of the time) [@yureki2025migration]; this indicates that the schema as a "guardrail" is only worth as much as its fidelity to the data.
+- Human cost baseline that AI does not eliminate: N+1, per-endpoint cache that is lost, errors with HTTP 200, exposed introspection and schema governance as a contract [@james2025broke]. The source does not mention AI; it is used as a baseline.
+- Foundation open group: the stated goal is to reduce incorrect field selection, invalid queries and invented schema elements; it admits not yet having a reliable AST-based scoring system and reports preliminary results with Claude Sonnet 4.5 first and GPT 5 close behind [@graphqlwg2026nov]. This is evidence that the validity of generated queries is a real, unsolved problem, but measured only preliminarily.
+- Vendor acknowledgment (weak signal): Apollo published "skills" because agents tend to use generic or outdated GraphQL patterns [@hn2026skills]; Arize says that writing queries is a frequent annoyance for customers [@arize2025text].
+- Typed alternative in the same repository: a vendor (Encore) argues that static types stop its errors at the network edge and proposes generating clients from types declared once; it does not mention GraphQL [@encore2026typesafe]. Vendor claim, no own measurement.
 
-**A2. GraphQL como interfaz para agentes que consumen APIs**
+**A2. GraphQL as an interface for agents that consume APIs**
 
-- Posturas favorables en el hilo de HN sobre uso avanzado de herramientas [@hn2025claudetools]: _pdp_ dice que su agente usa una sola herramienta GraphQL en lugar de cargar más de 50 herramientas y lo considera de las mejores tecnologías para agentes; ramnivasl (autor de Exograph, un producto GraphQL) dice que los modelos escriben buenas consultas; steveklabnik argumenta por intuición que tipos e introspección favorecen a GraphQL; bnchrch lo describe como MCP "mal implementado" frente a GraphQL; brulard destaca poder pedir la forma anidada de los datos. Son opiniones; ninguna presenta mediciones.
-- Posturas críticas en el mismo hilo [@hn2025claudetools]: peacebeard reporta que en APIs grandes GraphQL "revienta" el contexto y que herramientas hechas a mano funcionaron mejor; fy20 sostiene que un OpenAPI bien documentado logra lo mismo; bravura pregunta si la introspección cuesta demasiados tokens; refibrillator pide evidencia cuantitativa (sin respuesta visible); ibash sostiene que los agentes rara vez deberían llamar APIs crudas, sean REST o GraphQL; wrs, troupo, kaoD y awesome_dude señalan que en producción hay que usar una lista de operaciones permitidas, y que entonces "se llaman endpoints HTTP" o se pierde el sentido de usar GraphQL.
-- Otro hilo: GraphQL como interfaz "semántica" de herramientas, con crítica de _pdp_ ("no soy fan") pero interés [@hn2025mcpcomplex]. En otro, un comentarista afirma que los LLM ya conocen bien REST y OpenAPI y que gRPC o GraphQL con reflexión ofrecen capacidades similares a MCP; otro dice que los modelos se desempeñan mejor con llamadas a herramientas que encadenando introspección y curl [@hn2026mcprest].
-- Tamaño de esquema: el problema del contexto lo reconocen incluso los proveedores. Arize reporta esquemas introspectados de más de 75 000 tokens [@arize2025text]; Grafbase llama "explosión de contexto" a la carga del esquema completo o de una lista de operaciones, y propone tres herramientas (search, introspect, execute) [@grafbase2025context]. Sin cifras.
-- Opinión de practicante a favor: Schmidt (CTO coach, sin producto GraphQL) espera un regreso de GraphQL como capa de acceso bajo MCP o CLI por contexto pequeño, descubrimiento en tiempo de ejecución, alcances por campo y errores tipados; admite que REST gana en caché HTTP, cargas, streaming y simplicidad operativa, y lo llama "worth an experiment" [@schmidt2026comeback]. Sin mediciones; su dato de tokens proviene de un ejemplo ilustrativo.
-- Opinión de practicante con matiz: Pan plantea que los agentes son el primer cliente que compone sus propias necesidades, pero propone componer en desarrollo y fijar operaciones nombradas en producción, concediendo que eso anula la flexibilidad de ejecución; cita una reducción de tokens de 70 a 80 % por una sola entrada de Medium y una proporción de APIs vulnerables sin cifra [@pan2026client].
-- Opinión de practicante en contra: un equipo de reservas de viajes con agente de más de 70 herramientas, cada una mapeada a un endpoint REST, afirma que la precisión de llamada es "medible" mayor con endpoints discretos que con consultas libres, pero no publica números [@edwin2026travel].
-- Consultora independiente: Thoughtworks colocó la técnica en "Assess" (noviembre 2025): ventajas de pedir solo campos necesarios y esquema con metadatos; advierte que esquemas complejos son difíciles de interpretar para LLM y que persisten riesgo de DoS, caché y versionado [@thoughtworks2025radar]. El hecho de que ya no figure en la edición vigente del Radar puede indicar que su evaluación quedó superada [@thoughtworks2025radar].
-- Alternativa estructural que el hilo no era sobre GraphQL: Cloudflare sostiene que los LLM son mejores escribiendo código contra una API TypeScript que llamando herramientas directamente, sin mediciones en el texto [@cloudflare2025codemode]; Anthropic reporta una reducción de 150 000 a 2 000 tokens en un ejemplo propio al presentar servidores MCP como APIs de código [@anthropic2025codeexec]. Ambas competen con la propuesta "una herramienta GraphQL" en el mismo problema de contexto (inferencia mía, no una comparación publicada).
+- Favorable positions in the HN thread on advanced tool use [@hn2025claudetools]: _pdp_ says their agent uses a single GraphQL tool instead of loading more than 50 tools and considers it one of the best technologies for agents; ramnivasl (author of Exograph, a GraphQL product) says models write good queries; steveklabnik argues by intuition that types and introspection favor GraphQL; bnchrch describes it as "badly implemented" MCP compared with GraphQL; brulard highlights being able to request the nested shape of the data. These are opinions; none presents measurements.
+- Critical positions in the same thread [@hn2025claudetools]: peacebeard reports that in large APIs GraphQL "blows up" the context and that hand-built tools worked better; fy20 argues that a well-documented OpenAPI achieves the same; bravura asks whether introspection costs too many tokens; refibrillator asks for quantitative evidence (no visible answer); ibash argues that agents should rarely call raw APIs, whether REST or GraphQL; wrs, troupo, kaoD and awesome_dude point out that in production one must use an allowlist of operations, and that then "they are called HTTP endpoints" or the point of using GraphQL is lost.
+- Another thread: GraphQL as a "semantic" tool interface, with criticism from _pdp_ ("not a fan") but interest [@hn2025mcpcomplex]. In another, a commenter states that LLMs already know REST and OpenAPI well and that gRPC or GraphQL with reflection offer capabilities similar to MCP; another says models perform better with tool calls than by chaining introspection and curl [@hn2026mcprest].
+- Schema size: even vendors acknowledge the context problem. Arize reports introspected schemas of more than 75,000 tokens [@arize2025text]; Grafbase calls loading the full schema or a list of operations "context explosion", and proposes three tools (search, introspect, execute) [@grafbase2025context]. No figures.
+- Practitioner opinion in favor: Schmidt (CTO coach, no GraphQL product) expects a return of GraphQL as an access layer under MCP or CLI because of small context, runtime discovery, per-field scopes and typed errors; he admits that REST wins on HTTP caching, uploads, streaming and operational simplicity, and calls it "worth an experiment" [@schmidt2026comeback]. No measurements; his token figure comes from an illustrative example.
+- Practitioner opinion with nuance: Pan argues that agents are the first client that composes its own needs, but proposes composing in development and pinning named operations in production, conceding that this removes runtime flexibility; he cites a 70 to 80 % token reduction from a single Medium entry and a proportion of vulnerable APIs without a figure [@pan2026client].
+- Practitioner opinion against: a travel-booking team with an agent of more than 70 tools, each mapped to a REST endpoint, claims that call accuracy is "measurably" higher with discrete endpoints than with free-form queries, but publishes no numbers [@edwin2026travel].
+- Independent consultancy: Thoughtworks placed the technique in "Assess" (November 2025): advantages of requesting only needed fields and a schema with metadata; it warns that complex schemas are hard for LLMs to interpret and that DoS risk, caching and versioning persist [@thoughtworks2025radar]. The fact that it no longer appears in the current edition of the Radar may indicate that its assessment has been superseded [@thoughtworks2025radar].
+- Structural alternative, from threads that were not about GraphQL: Cloudflare argues that LLMs are better at writing code against a TypeScript API than at calling tools directly, with no measurements in the text [@cloudflare2025codemode]; Anthropic reports a reduction from 150,000 to 2,000 tokens in its own example by presenting MCP servers as code APIs [@anthropic2025codeexec]. Both compete with the "one GraphQL tool" proposal on the same context problem (my inference, not a published comparison).
 
-**A3. Autonomía del frontend frente a endpoints casi gratuitos**
+**A3. Frontend autonomy versus nearly free endpoints**
 
-- No se encontró ninguna fuente de practicantes que defienda la autonomía del frontend explícitamente como razón para usar GraphQL en la era de agentes. El motivo concreto que sí aparece es reducir viajes de red en móvil: 6 viajes a 1 por pantalla, p95 de 1 340 a 480 ms, y eliminar 620 líneas de normalización en el cliente [@yureki2025migration] (autoinformado).
-- Un comentarista de HN dice que una lista de operaciones permitidas equivale a "endpoints HTTP" [@hn2025claudetools]; es el contraargumento más directo: si el agente puede añadir un endpoint rápido, el valor de la consulta libre baja.
-- Pan concede que fijar operaciones elimina la flexibilidad en ejecución que era el atractivo central, y que un BFF o herramientas específicas pueden dar eficiencia similar [@pan2026client].
-- Inferencia: la comunidad desplazó el argumento desde "el frontend no espera al backend" a "el agente compone consultas en desarrollo y se revisan", es decir, el humano o el agente aún elige la forma de los datos, pero el costo ya no es de espera entre equipos.
+- No practitioner source was found that explicitly defends frontend autonomy as a reason to use GraphQL in the era of agents. The concrete motive that does appear is reducing network round trips on mobile: 6 round trips down to 1 per screen, p95 from 1,340 to 480 ms, and eliminating 620 lines of client-side normalization [@yureki2025migration] (self-reported).
+- An HN commenter says that an allowlist of operations is equivalent to "HTTP endpoints" [@hn2025claudetools]; it is the most direct counterargument: if the agent can add a quick endpoint, the value of the free-form query goes down.
+- Pan concedes that pinning operations removes the runtime flexibility that was the central appeal, and that a BFF or specific tools can give similar efficiency [@pan2026client].
+- Inference: the community shifted the argument from "the frontend does not wait for the backend" to "the agent composes queries in development and they are reviewed", that is, the human or the agent still chooses the shape of the data, but the cost is no longer waiting between teams.
 
-**A4. Cambios de sentimiento y alternativas**
+**A4. Shifts in sentiment and alternatives**
 
-- No se halló ningún texto de equipo que abandone GraphQL citando IA ni migración masiva documentada en ninguna dirección; el único caso de migración con agente es hacia GraphQL y por razones móviles [@yureki2025migration]. Ausencia de evidencia, no evidencia de ausencia (Reddit no pudo consultarse).
-- La prensa de practicantes gira hacia "complemento, no reemplazo": Schmidt dice que no espera que reemplace a REST [@schmidt2026comeback]. Un autor de DEV propone JSON-RPC por ser el modelo de verbos de las herramientas, califica a GraphQL de "demasiado complejo para agentes" sin evidencia [@mihokoto2026jsonrpc].
-- tRPC y OpenAPI: solo se obtuvo material de proveedores y de reglas de proyecto (Encore reconoce que tRPC es solo TypeScript y OpenAPI sirve entre lenguajes [@encore2026typesafe]); no se halló comparación independiente de fiabilidad para agentes.
-- El hilo "¿programar con LLM implica más microservicios?" tuvo 63 puntos y 61 comentarios, pero no discute GraphQL salvo la intervención de jensneuse (WunderGraph) sobre federación como capa determinista para agentes [@hn2026microservices]; es afiliación de proveedor.
-- Encuesta: la página de Stack Overflow 2025 recuperada no mostró cifras de GraphQL [@so2025survey]; no hay dato de adopción utilizable.
+- No team text was found abandoning GraphQL citing AI, nor any documented mass migration in either direction; the only agent migration case is toward GraphQL and for mobile reasons [@yureki2025migration]. Absence of evidence, not evidence of absence (Reddit could not be queried).
+- The practitioner press is turning to "complement, not replacement": Schmidt says he does not expect it to replace REST [@schmidt2026comeback]. A DEV author proposes JSON-RPC because it is the verb model of tools, and calls GraphQL "too complex for agents" without evidence [@mihokoto2026jsonrpc].
+- tRPC and OpenAPI: only vendor material and project rules were obtained (Encore acknowledges that tRPC is TypeScript-only and OpenAPI works across languages [@encore2026typesafe]); no independent comparison of reliability for agents was found.
+- The thread "Does coding with LLMs mean more microservices?" had 63 points and 61 comments, but does not discuss GraphQL except for the intervention of jensneuse (WunderGraph) about federation as a deterministic layer for agents [@hn2026microservices]; it is vendor affiliation.
+- Survey: the retrieved Stack Overflow 2025 page showed no GraphQL figures [@so2025survey]; there is no usable adoption data.
 
 ### Stage 5 - Synthesis and Limits
 
-**Acuerdos.**
-1. Incluso los favorables aceptan que el esquema completo no cabe en contexto en APIs grandes (Arize, Grafbase, hilo de HN) [@arize2025text; @grafbase2025context; @hn2025claudetools], y que Thoughtworks reconoce la misma limitación [@thoughtworks2025radar].
-2. En producción, el patrón dominante es operaciones nombradas aprobadas, no consultas libres [@pan2026client; @hn2025claudetools].
-3. Los costos clásicos (N+1, DoS, caché, autorización por campo) siguen presentes [@james2025broke; @yureki2025migration; @thoughtworks2025radar].
+**Agreements.**
+1. Even the favorable accept that the full schema does not fit in context for large APIs (Arize, Grafbase, HN thread) [@arize2025text; @grafbase2025context; @hn2025claudetools], and Thoughtworks acknowledges the same limitation [@thoughtworks2025radar].
+2. In production, the dominant pattern is approved named operations, not free-form queries [@pan2026client; @hn2025claudetools].
+3. The classic costs (N+1, DoS, caching, per-field authorization) are still present [@james2025broke; @yureki2025migration; @thoughtworks2025radar].
 
-**Conflictos.**
-1. ¿Reduce GraphQL el costo de contexto? A favor: dos comentaristas y Schmidt [@hn2025claudetools; @schmidt2026comeback]; en contra: peacebeard y fy20 [@hn2025claudetools]; ninguna medición independiente.
-2. ¿Escriben bien los LLM GraphQL? Ramnivasl (con producto GraphQL) dice que sí [@hn2025claudetools]; el grupo abierto reporta resultados preliminares y no tiene calificador AST fiable [@graphqlwg2026nov]; Apollo y Arize publicaron herramientas porque los agentes se equivocan [@hn2026skills; @arize2025text].
-3. ¿Precisión de herramientas discretas frente a consultas libres? Edwin lo afirma sin números [@edwin2026travel]; nadie publica la comparación opuesta con números.
+**Conflicts.**
+1. Does GraphQL reduce the context cost? In favor: two commenters and Schmidt [@hn2025claudetools; @schmidt2026comeback]; against: peacebeard and fy20 [@hn2025claudetools]; no independent measurement.
+2. Do LLMs write GraphQL well? Ramnivasl (with a GraphQL product) says yes [@hn2025claudetools]; the open group reports preliminary results and has no reliable AST scorer [@graphqlwg2026nov]; Apollo and Arize published tools because agents make mistakes [@hn2026skills; @arize2025text].
+3. Accuracy of discrete tools versus free-form queries? Edwin claims it without numbers [@edwin2026travel]; nobody publishes the opposite comparison with numbers.
 
-**Beneficios que la comunidad aún acredita, por apoyo independiente.**
+**Benefits the community still credits, by independent support.**
 
-| # | Beneficio | Apoyo independiente | Confianza |
+| # | Benefit | Independent support | Confidence |
 |---|---|---|---|
-| 1 | Esquema tipado e introspectable como contrato y como descubrimiento en tiempo de ejecución para agentes | Varios comentaristas de HN, Schmidt, Thoughtworks; contrapunto de que OpenAPI equivale [@hn2025claudetools; @schmidt2026comeback; @thoughtworks2025radar] | Media |
-| 2 | Selección de campos que reduce contexto de salida y viajes (N+1 de REST en bucles de agentes) | Schmidt, Pan, caso móvil con p95 (autoinformado) [@schmidt2026comeback; @pan2026client; @yureki2025migration] | Baja a media (sin medición independiente) |
-| 3 | Validación en ejecución con errores que el agente puede autocorregir | Un comentarista de HN lo menciona; Grafbase lo implementa [@hn2025claudetools; @grafbase2025context] | Baja |
-| 4 | Menos viajes de red para clientes móviles (beneficio humano, no de agentes) | Un caso con cifras autoinformadas [@yureki2025migration] | Baja a media |
-| 5 | Autorización y alcances por campo | Schmidt como ventaja; Pan y otros como riesgo [@schmidt2026comeback; @pan2026client] | Baja (conflictiva) |
-| 6 | Autonomía del frontend | Sin defensa explícita hallada en la era de agentes | Baja |
+| 1 | Typed, introspectable schema as a contract and as runtime discovery for agents | Several HN commenters, Schmidt, Thoughtworks; counterpoint that OpenAPI is equivalent [@hn2025claudetools; @schmidt2026comeback; @thoughtworks2025radar] | Medium |
+| 2 | Field selection that reduces output context and round trips (REST N+1 in agent loops) | Schmidt, Pan, mobile case with p95 (self-reported) [@schmidt2026comeback; @pan2026client; @yureki2025migration] | Low to medium (no independent measurement) |
+| 3 | Runtime validation with errors the agent can self-correct | One HN commenter mentions it; Grafbase implements it [@hn2025claudetools; @grafbase2025context] | Low |
+| 4 | Fewer network round trips for mobile clients (human benefit, not agent) | One case with self-reported figures [@yureki2025migration] | Low to medium |
+| 5 | Per-field authorization and scopes | Schmidt as an advantage; Pan and others as a risk [@schmidt2026comeback; @pan2026client] | Low (conflicting) |
+| 6 | Frontend autonomy | No explicit defense found in the era of agents | Low |
 
-**Confianza por conclusión.**
-- C1: La evidencia pro-GraphQL para agentes es casi toda opinión o de proveedor; no existe comparación controlada independiente. Confianza media-alta.
-- C2: Hay desacuerdo genuino entre practicantes sobre contexto y fiabilidad. Confianza media.
-- C3: La seguridad y los costos operativos no bajan con IA; el agente necesita reglas y verificación automática para evitar N+1. Confianza media (un caso con cifras, más sustento clásico).
-- C4: La autonomía del frontend no es el argumento que defiende la comunidad actual. Confianza baja a media (ausencia de evidencia).
-- C5: No hay señal de abandono de GraphQL por IA. Confianza baja (Reddit, X no consultados).
+**Confidence per conclusion.**
+- C1: The pro-GraphQL evidence for agents is almost all opinion or vendor; there is no independent controlled comparison. Medium-high confidence.
+- C2: There is genuine disagreement among practitioners about context and reliability. Medium confidence.
+- C3: Security and operational costs do not go down with AI; the agent needs rules and automated verification to avoid N+1. Medium confidence (one case with figures, plus classic support).
+- C4: Frontend autonomy is not the argument the current community defends. Low to medium confidence (absence of evidence).
+- C5: There is no sign of GraphQL being abandoned because of AI. Low confidence (Reddit, X not queried).
 
 ## Discussion
 
-El debate comunitario tiene una estructura recurrente: un entusiasta propone GraphQL como interfaz de agente y otro pide números que nadie aporta [@hn2025claudetools]. El avance más serio es de ingeniería, no de adopción: el grupo abierto de la Fundación reconoce que aún no puede calificar de forma fiable las consultas generadas [@graphqlwg2026nov], y la comunidad converge hacia fijar operaciones, lo que acerca GraphQL a un catálogo de endpoints con esquema tipado. Esto es coherente con la conclusión del informe previo de que los beneficios supervivientes (contrato tipado y evolución por campo) pueden lograrse por otras vías [@prior2026graphqlrest]. La nueva alternativa de "código tipado" (code mode) ataca el mismo problema de contexto sin GraphQL [@cloudflare2025codemode; @anthropic2025codeexec], aunque con evidencia de proveedor y sin comparación directa.
+The community debate has a recurring structure: an enthusiast proposes GraphQL as an agent interface and another asks for numbers that nobody provides [@hn2025claudetools]. The most serious progress is in engineering, not adoption: the Foundation's open group acknowledges that it cannot yet reliably score generated queries [@graphqlwg2026nov], and the community converges toward pinning operations, which brings GraphQL closer to a catalog of endpoints with a typed schema. This is consistent with the previous report's conclusion that the surviving benefits (typed contract and per-field evolution) can be achieved by other means [@prior2026graphqlrest]. The new "typed code" alternative (code mode) attacks the same context problem without GraphQL [@cloudflare2025codemode; @anthropic2025codeexec], although with vendor evidence and no direct comparison.
 
-Para quien construye con agentes, el caso más informativo muestra que el valor del esquema depende del bucle de verificación (diferencial, conteo de consultas, prohibición de editar el arnés) [@yureki2025migration]; ese bucle es independiente de GraphQL y sería igual de necesario con REST. Implicación para `modular_api` (inferencia mía, no de las fuentes): la señal de la comunidad es compatible con mantener el runtime GraphQL como experimental, sin priorizarlo frente a los casos de uso; si apareciera un consumidor agente, convendría exponerlo como operaciones nombradas de solo lectura, que es el patrón en que coinciden incluso los favorables.
+For those building with agents, the most informative case shows that the value of the schema depends on the verification loop (differential testing, query counting, a ban on editing the harness) [@yureki2025migration]; that loop is independent of GraphQL and would be equally necessary with REST. Implication for `modular_api` (my inference, not from the sources): the community signal is compatible with keeping the GraphQL runtime as experimental, without prioritizing it over use cases; if an agent consumer appeared, it would be advisable to expose it as named read-only operations, which is the pattern on which even the favorable agree.
 
 ## Conclusion
 
-La comunidad aún acredita sobre todo el esquema tipado con introspección y la selección de campos como ventajas para agentes consumidores, pero con apoyo independiente débil y contraargumentos serios (contexto, operaciones fijas, equivalencia con OpenAPI). Como destino de código generado, GraphQL no se muestra ni mejor ni peor: sus costos clásicos aparecen y se resuelven solo con verificación automática. La autonomía del frontend casi no se defiende. La conclusión final tiene confianza baja a media, y la pregunta decisiva (precisión y tokens de GraphQL frente a herramientas REST discretas) carece de una medición pública independiente.
+The community still credits mostly the typed schema with introspection and field selection as advantages for consuming agents, but with weak independent support and serious counterarguments (context, fixed operations, equivalence with OpenAPI). As a target of generated code, GraphQL shows itself neither better nor worse: its classic costs appear and are resolved only with automated verification. Frontend autonomy is hardly defended. The final conclusion has low to medium confidence, and the decisive question (accuracy and tokens of GraphQL versus discrete REST tools) lacks an independent public measurement.
 
 ## Limitations
 
-- Reddit (r/graphql, r/webdev, r/ExperiencedDevs, r/programming) no es accesible para el buscador; X, Bluesky, podcasts y GitHub Discussions no se obtuvieron. El sesgo de muestra hacia HN y blogs es alto.
-- No se pudo leer: DZone "graphql-ai-agents" y el artículo comparativo de ITNext (ambos HTTP 403); el PDF de GraphQLConf 2026 "GraphQL Meets LLMs" (contenido binario sin texto); la presentación del paper CEUR-WS.
-- El hilo de HN sobre uso avanzado de herramientas se leyó hasta el carácter 100 000 de 144 718; las últimas 44 718 no mostraron menciones de GraphQL al reintentar, pero un resumen automático puede haber omitido comentarios. Los resúmenes de la herramienta de fetch son de un modelo pequeño; las citas largas deben verificarse en la fuente.
-- Fechas de HN inferidas desde "hace N meses". Las fechas de dos entradas de DEV no incluyen año.
-- El artículo de Pan está parcialmente tras muro de pago.
-- La encuesta de Stack Overflow 2025 no mostró GraphQL en la porción recuperada; no hay dato de adopción.
-- Solo un caso (yureki) reporta cifras reales de agente más GraphQL; es autoinformado y no verificado.
-- La búsqueda de comparaciones independientes (arXiv, benchmarks) no halló ninguna que compare GraphQL y REST para agentes; las cifras de MindStudio y otros agregadores no se pudieron verificar y no se usan.
+- Reddit (r/graphql, r/webdev, r/ExperiencedDevs, r/programming) is not accessible to the search tool; X, Bluesky, podcasts and GitHub Discussions were not obtained. The sample bias toward HN and blogs is high.
+- Could not be read: DZone "graphql-ai-agents" and the ITNext comparison article (both HTTP 403); the GraphQLConf 2026 PDF "GraphQL Meets LLMs" (binary content without text); the CEUR-WS paper presentation.
+- The HN thread on advanced tool use was read up to character 100,000 of 144,718; the last 44,718 showed no GraphQL mentions on retry, but an automatic summary may have omitted comments. The fetch tool's summaries come from a small model; long quotes should be verified at the source.
+- HN dates inferred from "N months ago". The dates of two DEV entries do not include the year.
+- Pan's article is partly behind a paywall.
+- The Stack Overflow 2025 survey showed no GraphQL in the retrieved portion; there is no adoption data.
+- Only one case (yureki) reports real figures for agent plus GraphQL; it is self-reported and unverified.
+- The search for independent comparisons (arXiv, benchmarks) found none comparing GraphQL and REST for agents; the figures from MindStudio and other aggregators could not be verified and are not used.
 
 ## References
 
 ```bibtex
 @misc{prior2026graphqlrest,
-  title = {GraphQL frente a REST en un framework de APIs cuando agentes de IA escriben casi todo el código},
+  title = {GraphQL versus REST in an API framework when AI agents write almost all the code},
   year = {2026},
-  note = {Informe interno del repositorio modular\_api, docs/research/2026-11-graphql-vs-rest-with-ai-agents.md. Accessed: 2026-11-28},
+  note = {Internal report of the modular\_api repository, docs/research/2026-11-graphql-vs-rest-with-ai-agents.md. Accessed: 2026-11-28},
   url = {docs/research/2026-11-graphql-vs-rest-with-ai-agents.md}
 }
 
