@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.2...modular_api-v0.8.3) (2026-11-28)
+
+
+### Bug Fixes
+
+* translate remaining Spanish comments, identifiers and test data to English ([#87](https://github.com/ccisnedev/modular_api/issues/87)) ([acf33e0](https://github.com/ccisnedev/modular_api/commit/acf33e094296faea70ac829a7be04b76bc093401))
+
 ## [0.8.2](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.1...modular_api-v0.8.2) (2026-11-28)
 
 
