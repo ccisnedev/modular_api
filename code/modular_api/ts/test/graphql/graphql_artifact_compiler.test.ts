@@ -27,7 +27,10 @@ import {
 } from '../../src';
 import { apiRegistry } from '../../src/core/registry';
 
-describe('GraphQL artifact compiler', () => {
+// Every test here writes and reads real files in the OS temp directory. On Windows each file
+// operation can take tens of milliseconds (antivirus scanning), so under a loaded full-suite run
+// these tests could exceed the default 5 s timeout although the work itself is trivial.
+describe('GraphQL artifact compiler', { timeout: 30_000 }, () => {
   let outputDir: string;
 
   beforeEach(async () => {
