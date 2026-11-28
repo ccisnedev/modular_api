@@ -87,7 +87,7 @@ function apiWith(tracing?: TracingOptions): ModularApi {
     title: 'modular_api-test',
     ...(tracing === undefined ? {} : { tracing }),
   });
-  api.module('cuenta', (m) => {
+  api.module('accounts', (m) => {
     m.usecase('ping', PingUseCase.fromJson, {
       inputClass: PingInput,
       outputClass: PingOutput,
@@ -102,18 +102,18 @@ describe('with TracingOptions', () => {
   it('a request through the real pipeline produces a server span', async () => {
     server = await apiWith(new TracingOptions({ tracerProvider: provider })).serve({ port: 0 });
 
-    await request(server).post('/api/cuenta/ping').send({});
+    await request(server).post('/api/accounts/ping').send({});
 
-    expect(spanNames()).toContain('POST /api/cuenta/ping');
+    expect(spanNames()).toContain('POST /api/accounts/ping');
   });
 
   it('the span carries the route and a 200 status', async () => {
     server = await apiWith(new TracingOptions({ tracerProvider: provider })).serve({ port: 0 });
 
-    await request(server).post('/api/cuenta/ping').send({});
+    await request(server).post('/api/accounts/ping').send({});
 
-    const span = exporter.getFinishedSpans().find((s) => s.name === 'POST /api/cuenta/ping');
-    expect(span?.attributes['url.path']).toBe('/api/cuenta/ping');
+    const span = exporter.getFinishedSpans().find((s) => s.name === 'POST /api/accounts/ping');
+    expect(span?.attributes['url.path']).toBe('/api/accounts/ping');
     expect(span?.attributes['http.response.status_code']).toBe(200);
   });
 
@@ -135,7 +135,7 @@ describe('without TracingOptions (gate G3)', () => {
     // tracer would have produced span objects here.
     server = await apiWith().serve({ port: 0 });
 
-    const response = await request(server).post('/api/cuenta/ping').send({});
+    const response = await request(server).post('/api/accounts/ping').send({});
 
     expect(response.status).toBe(200);
     expect(exporter.getFinishedSpans()).toHaveLength(0);
@@ -145,7 +145,7 @@ describe('without TracingOptions (gate G3)', () => {
     // Invariant 3: a REST-only API is valid with or without optional plugins.
     server = await apiWith().serve({ port: 0 });
 
-    const response = await request(server).post('/api/cuenta/ping').send({});
+    const response = await request(server).post('/api/accounts/ping').send({});
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ echo: 'ping' });

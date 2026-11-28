@@ -1,76 +1,76 @@
-# RUNBOOK – SchemaField.object / Field.object para objetos JSON anidados
+# RUNBOOK – SchemaField.object / Field.object for nested JSON objects
 
 ## Objective
 
-Agregar soporte para campos de tipo `object` en los DTOs de Input/Output, de modo que webhooks
-y APIs externas que envían objetos JSON anidados puedan ser declarados, validados y documentados
-en el schema OpenAPI. Cierra issue #8.
+Add support for `object` type fields in Input/Output DTOs, so that webhooks and external APIs
+that send nested JSON objects can be declared, validated and documented in the OpenAPI schema.
+Closes issue #8.
 
 ## Scope
 
 **In:**
-- Dart: factory `SchemaField.object()`, case `'object'` en `_isJsonTypeValid`, case `Map` en `_inferOpenApiType`
-- TypeScript: método `Field.object()`, `'object'` en union `FieldMeta.type`, case `'object'` en `isJsonTypeValid`
-- Python: strip `additionalProperties` en `_normalize_schema` para paridad cross-SDK
-- Fixture compartida con campo `object` para tests de conformancia
-- Tests de validación y conformancia en los 3 SDKs
-- Entradas en CHANGELOG v0.4.5 de los 3 SDKs
+- Dart: `SchemaField.object()` factory, `'object'` case in `_isJsonTypeValid`, `Map` case in `_inferOpenApiType`
+- TypeScript: `Field.object()` method, `'object'` in the `FieldMeta.type` union, `'object'` case in `isJsonTypeValid`
+- Python: strip `additionalProperties` in `_normalize_schema` for cross-SDK parity
+- Shared fixture with an `object` field for conformance tests
+- Validation and conformance tests in the 3 SDKs
+- v0.4.5 CHANGELOG entries in the 3 SDKs
 
 **Out:**
-- Sub-fields/properties anidadas (un `SchemaField.object` acepta "cualquier JSON object", no define estructura interna)
-- Cambios en `buildSchema` / `buildSchemaFromMetadata` (ya manejan `type: 'object'` correctamente)
-- Cambios en OpenAPI builders (toman el schema tal cual)
-- Soporte para `BaseModel` anidados en Python (distinto de `dict[str, Any]`)
+- Nested sub-fields/properties (a `SchemaField.object` accepts "any JSON object", it does not define internal structure)
+- Changes to `buildSchema` / `buildSchemaFromMetadata` (they already handle `type: 'object'` correctly)
+- Changes to OpenAPI builders (they take the schema as-is)
+- Support for nested `BaseModel` in Python (different from `dict[str, Any]`)
 
 ## Context
 
-- Module: `core/schema` en Dart y TS, `core/usecase` en Python
+- Module: `core/schema` in Dart and TS, `core/usecase` in Python
 - Locations:
   - Dart: `dart/lib/src/core/schema/field.dart` — `SchemaField`, `_isJsonTypeValid`, `_inferOpenApiType`, `buildSchema`
   - TypeScript: `ts/src/core/schema/field.ts` — `Field`, `FieldMeta`; `ts/src/core/usecase.ts` — `isJsonTypeValid`, `buildSchemaFromMetadata`
   - Python: `py/src/modular_api/core/usecase.py` — `_normalize_schema`
 - Fixtures: `tests/fixtures/hello_input_schema.json`, `hello_output_schema.json`
 - Related issue: GitHub issue #8
-- Descubierto implementando el webhook de Ligo en [cacsi-dev/tigre_regalon_2#7](https://github.com/cacsi-dev/tigre_regalon_2/issues/7)
+- Discovered while implementing a webhook in a consumer project
 - Assumptions:
-  - `buildSchema` y `buildSchemaFromMetadata` ya emiten `{type: field.type}` — si `type='object'`, producen `{"type":"object"}` sin cambios
-  - Pydantic con `dict[str, Any]` genera `{type: 'object', additionalProperties: true}`. `additionalProperties: true` es semánticamente equivalente a omitirlo en OpenAPI 3.0.3, pero Dart/TS no lo emiten → se stripea en Python para paridad
-  - El `default: return true` actual en las funciones de validación hace que `type: 'object'` no falle, pero tampoco valida. El fix agrega un case explícito para validación real
+  - `buildSchema` and `buildSchemaFromMetadata` already emit `{type: field.type}` — if `type='object'`, they produce `{"type":"object"}` unchanged
+  - Pydantic with `dict[str, Any]` generates `{type: 'object', additionalProperties: true}`. `additionalProperties: true` is semantically equivalent to omitting it in OpenAPI 3.0.3, but Dart/TS do not emit it → it is stripped in Python for parity
+  - The current `default: return true` in the validation functions means `type: 'object'` does not fail, but it is not validated either. The fix adds an explicit case for real validation
 - Methodology: **Test Driven Development (TDD)**
 
 ## Decisions Log
 
-- 2026-03-30: `SchemaField.object` / `Field.object` NO reciben sub-fields. El caso de uso es "aceptar cualquier JSON object" (webhooks). Sub-fields serían otro issue.
-- 2026-03-30: Python solo necesita strip de `additionalProperties` en `_normalize_schema`. `dict[str, Any]` ya funciona para validación, serialización y schema.
-- 2026-03-30: Se confirma via spike que `buildSchema` (Dart) y `buildSchemaFromMetadata` (TS) no necesitan cambios — ya manejan `type: 'object'` correctamente.
-- 2026-03-30: Fixture nueva `webhook_input_schema.json` con campos string + object para tests de conformancia cross-SDK.
-- 2026-03-30: Este cambio va dentro de la versión v0.4.5 (mismo release que servers, CORS y trace_id).
+- 2026-03-30: `SchemaField.object` / `Field.object` do NOT take sub-fields. The use case is "accept any JSON object" (webhooks). Sub-fields would be a separate issue.
+- 2026-03-30: Python only needs to strip `additionalProperties` in `_normalize_schema`. `dict[str, Any]` already works for validation, serialization and schema.
+- 2026-03-30: A spike confirmed that `buildSchema` (Dart) and `buildSchemaFromMetadata` (TS) need no changes — they already handle `type: 'object'` correctly.
+- 2026-03-30: New fixture `webhook_input_schema.json` with string + object fields for cross-SDK conformance tests.
+- 2026-03-30: This change goes into version v0.4.5 (same release as servers, CORS and trace_id).
 
 ## Test Review Mode
 
 - **Mode**: `review`
-- `review`: en cada step, los tests se presentan al usuario para aprobación antes de implementar.
+- `review`: at each step, the tests are presented to the user for approval before implementing.
 
 ## Execution Plan (TDD Checklist)
 
-Cada step sigue el ciclo Red-Green-Refactor con **Review Gate**. Al completar cada sub-paso, marcar su checkbox (`[x]`). El commit final de cada step debe incluir el RUNBOOK con los checks actualizados.
+Each step follows the Red-Green-Refactor cycle with a **Review Gate**. When completing each sub-step, tick its checkbox (`[x]`). The final commit of each step must include the RUNBOOK with the updated checks.
 
-### Step 1: Dart — `SchemaField.object` factory + validación `_isJsonTypeValid` + `_inferOpenApiType`
+### Step 1: Dart — `SchemaField.object` factory + `_isJsonTypeValid` validation + `_inferOpenApiType`
 
-Archivos a modificar: `dart/lib/src/core/schema/field.dart`
+Files to modify: `dart/lib/src/core/schema/field.dart`
 
-Cambios:
-- Nuevo factory `SchemaField.object(String name, {String? description, dynamic example})` → `SchemaField(name, 'object', ...)`
-- `_isJsonTypeValid`: agregar `case 'object': return value is Map;`
-- `_inferOpenApiType`: agregar `if (value is Map) return 'object';` (antes del fallback `return 'string'`)
+Changes:
+- New factory `SchemaField.object(String name, {String? description, dynamic example})` → `SchemaField(name, 'object', ...)`
+- `_isJsonTypeValid`: add `case 'object': return value is Map;`
+- `_inferOpenApiType`: add `if (value is Map) return 'object';` (before the `return 'string'` fallback)
 
 - [x] Write failing test(s) with documentation
-  - `dart/test/fromjson_validation_test.dart`: 3 nuevos tests en grupo `validateJsonFields — object type`
-    - `accepts Map value for SchemaField.object` — JSON con campo `{key: value}` pasa validación
-    - `rejects String value for SchemaField.object` — string donde se espera object → `"Field 'details' must be of type object"`
-    - `rejects List value for SchemaField.object` — array donde se espera object → mismo error
-  - `dart/test/schema_conformance_test.dart`: 1 test nuevo
-    - `WebhookInput schema matches shared fixture` — schema con campo `object` coincide con fixture `webhook_input_schema.json`
+  - `dart/test/fromjson_validation_test.dart`: 3 new tests in group `validateJsonFields — object type`
+    - `accepts Map value for SchemaField.object` — JSON with field `{key: value}` passes validation
+    - `rejects String value for SchemaField.object` — string where an object is expected → `"Field 'details' must be of type object"`
+    - `rejects List value for SchemaField.object` — array where an object is expected → same error
+  - `dart/test/schema_conformance_test.dart`: 1 new test
+    - `WebhookInput schema matches shared fixture` — schema with an `object` field matches fixture `webhook_input_schema.json`
 - [x] 🔍 REVIEW GATE: skipReview
 - [x] Incorporate user feedback
 - [x] Implement minimum code to pass
@@ -80,20 +80,20 @@ Cambios:
 
 ### Step 2: TypeScript — `Field.object()` + `FieldMeta.type` union + `isJsonTypeValid`
 
-Archivos a modificar: `ts/src/core/schema/field.ts`, `ts/src/core/usecase.ts`
+Files to modify: `ts/src/core/schema/field.ts`, `ts/src/core/usecase.ts`
 
-Cambios:
-- `FieldMeta.type`: agregar `'object'` al union → `'string' | 'integer' | 'number' | 'boolean' | 'array' | 'object'`
-- Nuevo método `Field.object(options)` siguiendo el patrón de los demás
-- `isJsonTypeValid`: agregar `case 'object': return typeof value === 'object' && value !== null && !Array.isArray(value);`
+Changes:
+- `FieldMeta.type`: add `'object'` to the union → `'string' | 'integer' | 'number' | 'boolean' | 'array' | 'object'`
+- New method `Field.object(options)` following the pattern of the others
+- `isJsonTypeValid`: add `case 'object': return typeof value === 'object' && value !== null && !Array.isArray(value);`
 
 - [x] Write failing test(s) with documentation
-  - `ts/test/fromjson_validation.test.ts`: 3 tests nuevos en grupo `Input.validateJson — object type`
-    - `accepts plain object for Field.object` — JSON con `{key: value}` pasa
+  - `ts/test/fromjson_validation.test.ts`: 3 new tests in group `Input.validateJson — object type`
+    - `accepts plain object for Field.object` — JSON with `{key: value}` passes
     - `rejects string for Field.object` — `"Field 'details' must be of type object"`
-    - `rejects array for Field.object` — mismo error
-  - `ts/test/schema_conformance.test.ts`: 1 test nuevo
-    - `WebhookInput schema matches shared fixture` — schema con `@Field.object()` coincide con fixture
+    - `rejects array for Field.object` — same error
+  - `ts/test/schema_conformance.test.ts`: 1 new test
+    - `WebhookInput schema matches shared fixture` — schema with `@Field.object()` matches fixture
 - [x] 🔍 REVIEW GATE: skipReview
 - [x] Incorporate user feedback
 - [x] Implement minimum code to pass
@@ -101,20 +101,20 @@ Cambios:
 - [x] Mark completed checks in this RUNBOOK
 - [x] `git add . && git commit -m "feat(ts): add Field.object + object type validation (closes #8)"` (all tests green, RUNBOOK updated)
 
-### Step 3: Python — strip `additionalProperties` + tests de conformancia
+### Step 3: Python — strip `additionalProperties` + conformance tests
 
-Archivos a modificar: `py/src/modular_api/core/usecase.py`
+Files to modify: `py/src/modular_api/core/usecase.py`
 
-Cambios:
-- `_normalize_schema`: eliminar `additionalProperties` de las propiedades normalizadas (tanto en el branch de `anyOf` como en el branch normal)
+Changes:
+- `_normalize_schema`: remove `additionalProperties` from the normalized properties (both in the `anyOf` branch and in the normal branch)
 
 - [x] Write failing test(s) with documentation
-  - `py/tests/test_fromjson_validation.py`: 3 tests nuevos en clase `TestFromJsonObjectType`
-    - `test_accepts_dict_for_object_field` — `dict[str, Any]` pasa validación strict
-    - `test_rejects_string_for_object_field` — string donde se espera dict → `ValidationError`
-    - `test_rejects_list_for_object_field` — list donde se espera dict → `ValidationError`
-  - `py/tests/test_schema_conformance.py`: 1 test nuevo
-    - `test_webhook_input_schema_matches_fixture` — schema normalizado coincide con fixture
+  - `py/tests/test_fromjson_validation.py`: 3 new tests in class `TestFromJsonObjectType`
+    - `test_accepts_dict_for_object_field` — `dict[str, Any]` passes strict validation
+    - `test_rejects_string_for_object_field` — string where a dict is expected → `ValidationError`
+    - `test_rejects_list_for_object_field` — list where a dict is expected → `ValidationError`
+  - `py/tests/test_schema_conformance.py`: 1 new test
+    - `test_webhook_input_schema_matches_fixture` — normalized schema matches fixture
 - [x] 🔍 REVIEW GATE: skipReview
 - [x] Incorporate user feedback
 - [x] Implement minimum code to pass
@@ -122,49 +122,49 @@ Cambios:
 - [x] Mark completed checks in this RUNBOOK
 - [x] `git add . && git commit -m "feat(py): strip additionalProperties + object type conformance (closes #8)"` (all tests green, RUNBOOK updated)
 
-### Step 4: Fixture compartida + parity validation + CHANGELOGs
+### Step 4: Shared fixture + parity validation + CHANGELOGs
 
-- [x] Crear fixture `tests/fixtures/webhook_input_schema.json` con el schema target:
+- [x] Create fixture `tests/fixtures/webhook_input_schema.json` with the target schema:
   ```json
   {
     "type": "object",
     "properties": {
       "instruction_id": { "type": "string", "description": "Payment instruction ID", "example": "20260323ABC" },
-      "transfer_details": { "type": "object", "description": "Nested transfer info", "example": { "amount": 2300, "currency": "PEN" } }
+      "transfer_details": { "type": "object", "description": "Nested transfer info", "example": { "amount": 2300, "currency": "USD" } }
     },
     "required": ["instruction_id", "transfer_details"],
-    "example": { "instruction_id": "20260323ABC", "transfer_details": { "amount": 2300, "currency": "PEN" } }
+    "example": { "instruction_id": "20260323ABC", "transfer_details": { "amount": 2300, "currency": "USD" } }
   }
   ```
-- [x] Correr tests en los 3 SDKs: `dart test`, `cd ts && npx vitest run`, `cd py && python -m pytest`
-- [x] Actualizar CHANGELOGs de los 3 SDKs bajo `[0.4.5]`:
-  - Dart: `Added` — `SchemaField.object()` factory + `'object'` case en `_isJsonTypeValid` + `_inferOpenApiType`
-  - TS: `Added` — `Field.object()` decorator + `'object'` case en `isJsonTypeValid`
-  - Python: `Fixed` — `_normalize_schema` strips `additionalProperties` para paridad cross-SDK
+- [x] Run tests in the 3 SDKs: `dart test`, `cd ts && npx vitest run`, `cd py && python -m pytest`
+- [x] Update the CHANGELOGs of the 3 SDKs under `[0.4.5]`:
+  - Dart: `Added` — `SchemaField.object()` factory + `'object'` case in `_isJsonTypeValid` + `_inferOpenApiType`
+  - TS: `Added` — `Field.object()` decorator + `'object'` case in `isJsonTypeValid`
+  - Python: `Fixed` — `_normalize_schema` strips `additionalProperties` for cross-SDK parity
 - [x] Mark completed checks in this RUNBOOK
 - [x] `git add . && git commit -m "feat: shared fixture + CHANGELOGs v0.4.5 (closes #8)"` (all tests green, RUNBOOK updated)
 
 ## Constraints
 
-- No romper tests existentes (Dart ~302, TS ~215, Python ~292)
-- No modificar `buildSchema` / `buildSchemaFromMetadata` — ya funcionan
-- No agregar sub-fields/properties anidadas — fuera de scope
-- La fixture debe ser idéntica al output de `toSchema()` en los 3 SDKs
-- Cambios van en la versión 0.4.5 (no crear nueva versión)
+- Do not break existing tests (Dart ~302, TS ~215, Python ~292)
+- Do not modify `buildSchema` / `buildSchemaFromMetadata` — they already work
+- Do not add nested sub-fields/properties — out of scope
+- The fixture must be identical to the output of `toSchema()` in the 3 SDKs
+- Changes go in version 0.4.5 (do not create a new version)
 
 ## Validation
 
-- `dart test` en `dart/` — todos green, incluyendo nuevos tests de object
-- `npx vitest run` en `ts/` — todos green, incluyendo nuevos tests de object
-- `python -m pytest` en `py/` — todos green, incluyendo nuevos tests de object
-- Los 3 SDKs generan schemas idénticos para `WebhookInput` que coinciden con la fixture compartida
-- `SchemaField.object('details')` en Dart, `@Field.object()` en TS, y `dict[str, Any]` en Python producen `{type: 'object'}` en el schema
+- `dart test` in `dart/` — all green, including new object tests
+- `npx vitest run` in `ts/` — all green, including new object tests
+- `python -m pytest` in `py/` — all green, including new object tests
+- The 3 SDKs generate identical schemas for `WebhookInput` that match the shared fixture
+- `SchemaField.object('details')` in Dart, `@Field.object()` in TS, and `dict[str, Any]` in Python produce `{type: 'object'}` in the schema
 
 ## Rollback / Safety
 
-- Cambios son aditivos (nuevo factory, nuevo case) — no rompen APIs existentes
-- Si algo falla, revert del branch y el issue queda abierto
+- Changes are additive (new factory, new case) — they do not break existing APIs
+- If something fails, revert the branch and the issue stays open
 
 ## Blockers / Open Questions
 
-- Ninguno. El spike experimental confirmó que el camino funciona en los 3 SDKs.
+- None. The experimental spike confirmed that the path works in the 3 SDKs.

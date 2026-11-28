@@ -37,7 +37,7 @@ void main() {
       title: 'modular_api-test',
       tracing: tracing,
     );
-    api.module('cuenta', (m) {
+    api.module('accounts', (m) {
       m.usecase(
         'ping',
         PingUseCase.fromJson,
@@ -68,18 +68,18 @@ void main() {
     test('a request through the real pipeline produces a server span', () async {
       server = await apiWith(tracing: tracingOptions()).serve(port: 0);
 
-      await post(server.port, '/api/cuenta/ping');
+      await post(server.port, '/api/accounts/ping');
 
-      expect(spans.spanNames, contains('POST /api/cuenta/ping'));
+      expect(spans.spanNames, contains('POST /api/accounts/ping'));
     });
 
     test('the span carries the route and a 200 status', () async {
       server = await apiWith(tracing: tracingOptions()).serve(port: 0);
 
-      await post(server.port, '/api/cuenta/ping');
+      await post(server.port, '/api/accounts/ping');
 
-      final span = spans.findSpanByName('POST /api/cuenta/ping')!;
-      expect(span.attributes.getString('url.path'), equals('/api/cuenta/ping'));
+      final span = spans.findSpanByName('POST /api/accounts/ping')!;
+      expect(span.attributes.getString('url.path'), equals('/api/accounts/ping'));
       expect(span.attributes.getInt('http.response.status_code'), equals(200));
     });
 
@@ -98,9 +98,9 @@ void main() {
     test('a failing use case still produces an ended span', () async {
       server = await apiWith(tracing: tracingOptions()).serve(port: 0);
 
-      await post(server.port, '/api/cuenta/boom');
+      await post(server.port, '/api/accounts/boom');
 
-      final span = spans.findSpanByName('POST /api/cuenta/boom');
+      final span = spans.findSpanByName('POST /api/accounts/boom');
       expect(span, isNotNull);
       expect(span!.endTime, isNotNull);
     });
@@ -112,7 +112,7 @@ void main() {
       const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
 
       await http.post(
-        Uri.parse('http://localhost:${server.port}/api/cuenta/ping'),
+        Uri.parse('http://localhost:${server.port}/api/accounts/ping'),
         headers: {
           'content-type': 'application/json',
           'traceparent': '00-$traceId-00f067aa0ba902b7-01',
@@ -120,7 +120,7 @@ void main() {
         body: jsonEncode({'value': 'ping'}),
       );
 
-      final span = spans.findSpanByName('POST /api/cuenta/ping')!;
+      final span = spans.findSpanByName('POST /api/accounts/ping')!;
       expect(span.spanContext.traceId.hexString, equals(traceId));
       expect(
         span.spanContext.parentSpanId?.hexString,
@@ -139,7 +139,7 @@ void main() {
       // idle". Even a no-op tracer would have produced span objects here.
       server = await apiWith().serve(port: 0);
 
-      final response = await post(server.port, '/api/cuenta/ping');
+      final response = await post(server.port, '/api/accounts/ping');
 
       expect(response.statusCode, equals(200));
       expect(spans.spans, isEmpty);
@@ -149,7 +149,7 @@ void main() {
       // Invariant 3: a REST-only API is valid with or without optional plugins.
       server = await apiWith().serve(port: 0);
 
-      final response = await post(server.port, '/api/cuenta/ping');
+      final response = await post(server.port, '/api/accounts/ping');
 
       expect(response.statusCode, equals(200));
       expect(jsonDecode(response.body), equals({'echo': 'ping'}));

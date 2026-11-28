@@ -111,7 +111,7 @@ fields use a stable `List` suffix rather than language-aware pluralization.
 Tokenization is separator- and casing-based: `_`, `-`, `.`, whitespace, and
 other non-alphanumeric characters split tokens; lowercase-to-uppercase and
 acronym-to-word transitions split segments further; acronym runs normalize as
-ordinary words (`URLArchivo` -> `UrlArchivo`). Aliasing is optional and
+ordinary words (`URLFile` -> `UrlFile`). Aliasing is optional and
 exceptional.
 
 ### 5.3 Identity
@@ -221,23 +221,23 @@ the design has failed the low-duplication goal.
   "buildMode": "runtime",
   "objects": [
     {
-      "id": "ahorro.vw_Retiro",
+      "id": "savings.vw_Withdrawal",
       "kind": "view",
       "graphql": {
-        "typeName": "VwRetiro",
-        "collectionField": "vwRetiroList",
-        "itemField": "vwRetiro"
+        "typeName": "VwWithdrawal",
+        "collectionField": "vwWithdrawalList",
+        "itemField": "vwWithdrawal"
       },
       "source": {
-        "schemaName": "ahorro",
-        "objectName": "vw_Retiro",
-        "sourceFile": "db/src/modules/ahorro/Views/vw_Retiro.sql"
+        "schemaName": "savings",
+        "objectName": "vw_Withdrawal",
+        "sourceFile": "db/src/modules/savings/Views/vw_Withdrawal.sql"
       },
       "readonly": true,
-      "identity": { "mode": "single", "fields": ["idRetiro"], "origin": "annotated" },
+      "identity": { "mode": "single", "fields": ["idWithdrawal"], "origin": "annotated" },
       "fields": [
-        { "column": "idRetiro", "publicName": "idRetiro", "type": "Int", "nullable": false, "visibility": "public", "filterable": true, "sortable": true, "sensitive": false, "origin": "inferred" },
-        { "column": "dni", "publicName": "dni", "type": "String", "nullable": false, "visibility": "public", "filterable": true, "sortable": false, "sensitive": false, "origin": "inferred" }
+        { "column": "idWithdrawal", "publicName": "idWithdrawal", "type": "Int", "nullable": false, "visibility": "public", "filterable": true, "sortable": true, "sensitive": false, "origin": "inferred" },
+        { "column": "document", "publicName": "document", "type": "String", "nullable": false, "visibility": "public", "filterable": true, "sortable": false, "sensitive": false, "origin": "inferred" }
       ],
       "relations": [],
       "capabilities": {

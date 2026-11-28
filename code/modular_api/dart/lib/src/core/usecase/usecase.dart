@@ -62,7 +62,7 @@ abstract class Input {
   /// Generative constructor — enables `extends Input` for auto-schema.
   Input();
 
-  /// El contrato no impone fromJson;
+  /// The contract does not enforce fromJson;
   factory Input.fromJson(Map<String, dynamic> json) {
     throw UnimplementedError('Must implement fromJson');
   }

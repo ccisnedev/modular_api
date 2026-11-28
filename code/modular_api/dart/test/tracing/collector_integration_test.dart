@@ -31,7 +31,7 @@ import 'package:test/test.dart';
 /// **The three-package hierarchy is not asserted here**, though the runbook first planned it.
 /// Core cannot dev-depend on `modular_api_rest_client` and `modular_api_postgres` by path
 /// without making itself unpublishable, and simulating their spans with hand-built ones would
-/// prove only that the SDK nests spans. That assertion belongs to Stage 14, where `socia`
+/// prove only that the SDK nests spans. That assertion belongs to Stage 14, where a consumer
 /// exercises all three packages in a real deployment.
 void main() {
   /// Where the Collector's `file` exporter writes, as seen from this test's working directory.
@@ -172,12 +172,12 @@ void main() {
         onShutdown: () async => sdk.OTel.tracerProvider().shutdown(),
       ),
     );
-    api.module('cuenta', (m) {
+    api.module('accounts', (m) {
       m.usecase(
-        'detalle',
-        _DetalleUseCase.fromJson,
-        inputExample: _DetalleInput(dni: '1'),
-        outputExample: _DetalleOutput(echo: '1'),
+        'detail',
+        _DetailUseCase.fromJson,
+        inputExample: _DetailInput(document: '1'),
+        outputExample: _DetailOutput(echo: '1'),
       );
     });
 
@@ -201,11 +201,11 @@ void main() {
     return spansForService(serviceName);
   }
 
-  Future<void> postDetalle(int port) async {
+  Future<void> postDetail(int port) async {
     await http.post(
-      Uri.parse('http://localhost:$port/api/cuenta/detalle'),
+      Uri.parse('http://localhost:$port/api/accounts/detail'),
       headers: {'content-type': 'application/json'},
-      body: jsonEncode({'dni': '12345678'}),
+      body: jsonEncode({'document': '12345678'}),
     );
   }
 
@@ -214,7 +214,7 @@ void main() {
 
     final spans = await traceOneRequest(
       serviceName: 'g5-accepts-${DateTime.now().microsecondsSinceEpoch}',
-      request: postDetalle,
+      request: postDetail,
     );
 
     // A 200 from the receiver only means it read the bytes. This means it parsed them, ran them
@@ -227,10 +227,10 @@ void main() {
 
     final spans = await traceOneRequest(
       serviceName: 'g5-shape-${DateTime.now().microsecondsSinceEpoch}',
-      request: postDetalle,
+      request: postDetail,
     );
     final server = spans.firstWhere(
-      (span) => span['name'] == 'POST /api/cuenta/detalle',
+      (span) => span['name'] == 'POST /api/accounts/detail',
       orElse: () => throw StateError('no server span in ${spans.map((s) => s['name'])}'),
     );
 
@@ -245,7 +245,7 @@ void main() {
     };
 
     expect(attributes['http.request.method'], equals('POST'));
-    expect(attributes['url.path'], equals('/api/cuenta/detalle'));
+    expect(attributes['url.path'], equals('/api/accounts/detail'));
     expect(attributes['http.response.status_code'], anyOf(equals(200), equals('200')));
   }, timeout: const Timeout(Duration(seconds: 60)));
 
@@ -258,11 +258,11 @@ void main() {
     // would receive, rather than against an in-memory exporter.
     final spans = await traceOneRequest(
       serviceName: 'g5-nesting-${DateTime.now().microsecondsSinceEpoch}',
-      request: postDetalle,
+      request: postDetail,
     );
 
-    final server = spans.firstWhere((span) => span['name'] == 'POST /api/cuenta/detalle');
-    final nested = spans.firstWhere((span) => span['name'] == 'upstream impulsa');
+    final server = spans.firstWhere((span) => span['name'] == 'POST /api/accounts/detail');
+    final nested = spans.firstWhere((span) => span['name'] == 'upstream payments');
 
     expect(nested['traceId'], equals(server['traceId']));
     expect(nested['parentSpanId'], equals(server['spanId']));
@@ -278,10 +278,10 @@ void main() {
     // test is the one that would go quiet.
     final spans = await traceOneRequest(
       serviceName: 'g5-flush-${DateTime.now().microsecondsSinceEpoch}',
-      request: postDetalle,
+      request: postDetail,
     );
 
-    expect(spans.map((span) => span['name']), contains('POST /api/cuenta/detalle'));
+    expect(spans.map((span) => span['name']), contains('POST /api/accounts/detail'));
   }, timeout: const Timeout(Duration(seconds: 60)));
 
   test('the suite skips with an actionable message when the Collector is absent', () {
@@ -298,29 +298,29 @@ void main() {
   });
 }
 
-class _DetalleInput extends Input {
-  _DetalleInput({required this.dni});
+class _DetailInput extends Input {
+  _DetailInput({required this.document});
 
-  factory _DetalleInput.fromJson(Map<String, dynamic> json) =>
-      _DetalleInput(dni: json['dni'] as String? ?? '');
+  factory _DetailInput.fromJson(Map<String, dynamic> json) =>
+      _DetailInput(document: json['document'] as String? ?? '');
 
-  final String dni;
+  final String document;
 
   @override
-  Map<String, dynamic> toJson() => {'dni': dni};
+  Map<String, dynamic> toJson() => {'document': document};
 
   @override
   Map<String, dynamic> toSchema() => {
         'type': 'object',
         'properties': {
-          'dni': {'type': 'string'},
+          'document': {'type': 'string'},
         },
-        'required': ['dni'],
+        'required': ['document'],
       };
 }
 
-class _DetalleOutput extends Output {
-  _DetalleOutput({required this.echo});
+class _DetailOutput extends Output {
+  _DetailOutput({required this.echo});
 
   final String echo;
 
@@ -340,20 +340,20 @@ class _DetalleOutput extends Output {
       };
 }
 
-/// Stands in for `socia`'s `get-cuenta-detalle`, which is an HTTP proxy with no database work.
+/// Stands in for a consumer's `get-account-detail`, which is an HTTP proxy with no database work.
 ///
 /// The nested span is created with the plain OTel API and no argument threaded in, which is the
 /// point: the handler reaches the server span through ambient context alone. That is the same
 /// mechanism `modular_api_rest_client` uses to parent its client span, so proving it here proves
 /// it for the satellite without core depending on the satellite.
-class _DetalleUseCase implements UseCase<_DetalleInput, _DetalleOutput> {
-  _DetalleUseCase({required this.input});
+class _DetailUseCase implements UseCase<_DetailInput, _DetailOutput> {
+  _DetailUseCase({required this.input});
 
-  static _DetalleUseCase fromJson(Map<String, dynamic> json) =>
-      _DetalleUseCase(input: _DetalleInput.fromJson(json));
+  static _DetailUseCase fromJson(Map<String, dynamic> json) =>
+      _DetailUseCase(input: _DetailInput.fromJson(json));
 
   @override
-  final _DetalleInput input;
+  final _DetailInput input;
 
   @override
   ModularLogger? logger;
@@ -362,13 +362,13 @@ class _DetalleUseCase implements UseCase<_DetalleInput, _DetalleOutput> {
   String? validate() => null;
 
   @override
-  Future<_DetalleOutput> execute() async {
+  Future<_DetailOutput> execute() async {
     final span = OTelAPI.tracerProvider()
         .getTracer('collector-integration-test')
-        .startSpan('upstream impulsa', kind: SpanKind.client);
+        .startSpan('upstream payments', kind: SpanKind.client);
     await Future<void>.delayed(const Duration(milliseconds: 5));
     span.end();
 
-    return _DetalleOutput(echo: input.dni);
+    return _DetailOutput(echo: input.document);
   }
 }

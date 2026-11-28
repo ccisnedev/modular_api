@@ -15,13 +15,13 @@ import {
 
 describe('GraphqlCatalogNaming', () => {
   it('tokenizes separators casing acronyms and digits deterministically', () => {
-    expect(GraphqlCatalogNaming.typeNameForObjectName('vw_Retiro')).toBe('VwRetiro');
-    expect(GraphqlCatalogNaming.typeNameForObjectName('retiro-evento')).toBe('RetiroEvento');
-    expect(GraphqlCatalogNaming.typeNameForObjectName('retiro.evento final')).toBe('RetiroEventoFinal');
-    expect(GraphqlCatalogNaming.publicFieldNameForColumn('URL_ARCHIVO')).toBe('urlArchivo');
-    expect(GraphqlCatalogNaming.publicFieldNameForColumn('FechaIDCliente')).toBe('fechaIdCliente');
-    expect(GraphqlCatalogNaming.publicFieldNameForColumn('cliente#maestro')).toBe('clienteMaestro');
-    expect(GraphqlCatalogNaming.typeNameForObjectName('cliente2Detalle')).toBe('Cliente2Detalle');
+    expect(GraphqlCatalogNaming.typeNameForObjectName('vw_Withdrawal')).toBe('VwWithdrawal');
+    expect(GraphqlCatalogNaming.typeNameForObjectName('withdrawal-event')).toBe('WithdrawalEvent');
+    expect(GraphqlCatalogNaming.typeNameForObjectName('withdrawal.event final')).toBe('WithdrawalEventFinal');
+    expect(GraphqlCatalogNaming.publicFieldNameForColumn('URL_FILE')).toBe('urlFile');
+    expect(GraphqlCatalogNaming.publicFieldNameForColumn('CustomerIDDate')).toBe('customerIdDate');
+    expect(GraphqlCatalogNaming.publicFieldNameForColumn('customer#master')).toBe('customerMaster');
+    expect(GraphqlCatalogNaming.typeNameForObjectName('customer2Detail')).toBe('Customer2Detail');
   });
 });
 
@@ -53,7 +53,7 @@ describe('GraphqlCatalogBuilder', () => {
     expect(customer?.fields.map((field) => field.publicName)).toEqual([
       'customerCode',
       'customerId',
-      'urlArchivo',
+      'urlFile',
     ]);
     expect(customer?.capabilities.item).toBe(true);
     expect(customer?.capabilities.collection).toBe(true);
@@ -332,7 +332,7 @@ function physicalCatalog(): PhysicalCatalog {
         fields: [
           { column: 'CustomerId', nativeType: 'int', nullable: false },
           { column: 'CustomerCode', nativeType: 'nvarchar(50)', nullable: false },
-          { column: 'URLArchivo', nativeType: 'nvarchar(255)', nullable: true },
+          { column: 'URLFile', nativeType: 'nvarchar(255)', nullable: true },
         ],
         relations: [],
       },

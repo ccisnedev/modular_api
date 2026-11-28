@@ -200,10 +200,10 @@ use case that does not declare its own.
 ```ts
 // TypeScript: size string ('2mb') or bytes
 const api = new ModularApi({ jsonBodyLimit: '100kb' }); // instance default
-api.module('firma', (m) => {
-  m.usecase('verificar', Verificar.fromJson, {
-    inputClass: VerificarInput,
-    outputClass: VerificarOutput,
+api.module('identity', (m) => {
+  m.usecase('verify', Verify.fromJson, {
+    inputClass: VerifyInput,
+    outputClass: VerifyOutput,
     jsonBodyLimit: '2mb', // only this use case
   });
 });
@@ -212,14 +212,14 @@ api.module('firma', (m) => {
 ```python
 # Python: size string or bytes
 api = ModularApi(json_body_limit="100kb")
-api.module("firma", lambda m: m.usecase("verificar", Verificar.from_json, json_body_limit="2mb"))
+api.module("identity", lambda m: m.usecase("verify", Verify.from_json, json_body_limit="2mb"))
 ```
 
 ```dart
 // Dart: bytes
 final api = ModularApi(jsonBodyLimit: 100 * 1024);
-api.module('firma', (m) {
-  m.usecase('verificar', Verificar.fromJson,
+api.module('identity', (m) {
+  m.usecase('verify', Verify.fromJson,
       inputExample: ..., outputExample: ..., jsonBodyLimit: 2 * 1024 * 1024);
 });
 ```

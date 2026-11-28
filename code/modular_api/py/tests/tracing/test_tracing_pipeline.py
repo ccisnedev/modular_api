@@ -69,10 +69,10 @@ def _clear_spans() -> Iterator[None]:
 def _app(tracing: TracingOptions | None):  # noqa: ANN202
     api = ModularApi(base_path="/api", title="modular_api-test", tracing=tracing)
 
-    def build_cuenta(m: ModuleBuilder) -> None:
+    def build_accounts(m: ModuleBuilder) -> None:
         m.usecase("ping", Ping.from_json)
 
-    api.module("cuenta", build_cuenta)
+    api.module("accounts", build_accounts)
     return api.build()
 
 
@@ -89,19 +89,19 @@ def _options() -> TracingOptions:
 
 def test_a_request_through_the_real_pipeline_produces_a_server_span() -> None:
     with TestClient(_app(_options())) as client:
-        client.post("/api/cuenta/ping", json={"value": "ping"})
+        client.post("/api/accounts/ping", json={"value": "ping"})
 
-    assert "POST /api/cuenta/ping" in _span_names()
+    assert "POST /api/accounts/ping" in _span_names()
 
 
 def test_the_span_carries_the_route_and_a_200_status() -> None:
     with TestClient(_app(_options())) as client:
-        client.post("/api/cuenta/ping", json={"value": "ping"})
+        client.post("/api/accounts/ping", json={"value": "ping"})
 
-    span = next(s for s in _exporter.get_finished_spans() if s.name == "POST /api/cuenta/ping")
+    span = next(s for s in _exporter.get_finished_spans() if s.name == "POST /api/accounts/ping")
     attributes = span.attributes or {}
 
-    assert attributes["url.path"] == "/api/cuenta/ping"
+    assert attributes["url.path"] == "/api/accounts/ping"
     assert attributes["http.response.status_code"] == 200
 
 
@@ -122,7 +122,7 @@ def test_no_span_is_produced_at_all() -> None:
     # The structural half of G3: off means nothing installed, not "installed and idle". Even a no-op
     # tracer would have produced span objects here.
     with TestClient(_app(None)) as client:
-        response = client.post("/api/cuenta/ping", json={"value": "ping"})
+        response = client.post("/api/accounts/ping", json={"value": "ping"})
 
     assert response.status_code == 200
     assert _exporter.get_finished_spans() == ()
@@ -131,7 +131,7 @@ def test_no_span_is_produced_at_all() -> None:
 def test_the_api_still_serves_normally() -> None:
     # Invariant 3: a REST-only API is valid with or without optional plugins.
     with TestClient(_app(None)) as client:
-        response = client.post("/api/cuenta/ping", json={"value": "ping"})
+        response = client.post("/api/accounts/ping", json={"value": "ping"})
 
     assert response.status_code == 200
     assert response.json() == {"echo": "ping"}

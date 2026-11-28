@@ -34,13 +34,13 @@ beforeEach(() => exporter.reset());
 const spanNamed = (name: string) => exporter.getFinishedSpans().find((span) => span.name === name);
 
 const start = (method: string, headers: Record<string, string> = {}) =>
-  startServerSpan({ tracer, method, route: '/api/cuenta/detalle', headers });
+  startServerSpan({ tracer, method, route: '/api/accounts/detail', headers });
 
 describe('with no transport in scope', () => {
   it('a span can be started and ended', () => {
     completeServerSpan(start('post').span, { statusCode: 200 });
 
-    expect(spanNamed('POST /api/cuenta/detalle')).toBeDefined();
+    expect(spanNamed('POST /api/accounts/detail')).toBeDefined();
   });
 
   it('the method is upper-cased for the span name and the attribute', () => {
@@ -48,16 +48,16 @@ describe('with no transport in scope', () => {
     // one that hands over an upper-case one.
     completeServerSpan(start('get').span, { statusCode: 200 });
 
-    expect(spanNamed('GET /api/cuenta/detalle')?.attributes['http.request.method']).toBe('GET');
+    expect(spanNamed('GET /api/accounts/detail')?.attributes['http.request.method']).toBe('GET');
   });
 
   it('it is a server span carrying route and status', () => {
     completeServerSpan(start('POST').span, { statusCode: 201 });
 
-    const span = spanNamed('POST /api/cuenta/detalle');
+    const span = spanNamed('POST /api/accounts/detail');
 
     expect(span?.kind).toBe(SpanKind.SERVER);
-    expect(span?.attributes['url.path']).toBe('/api/cuenta/detalle');
+    expect(span?.attributes['url.path']).toBe('/api/accounts/detail');
     expect(span?.attributes['http.response.status_code']).toBe(201);
   });
 
@@ -71,7 +71,7 @@ describe('with no transport in scope', () => {
       { statusCode: 200 },
     );
 
-    const span = spanNamed('POST /api/cuenta/detalle');
+    const span = spanNamed('POST /api/accounts/detail');
 
     expect(span?.spanContext().traceId).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
     expect(span?.parentSpanContext?.spanId).toBe('00f067aa0ba902b7');
@@ -85,7 +85,7 @@ describe('with no transport in scope', () => {
 
     expect(started.propagation.requestId).toBe('order-42');
     expect(
-      spanNamed('POST /api/cuenta/detalle')?.attributes['http.request.header.x-request-id'],
+      spanNamed('POST /api/accounts/detail')?.attributes['http.request.header.x-request-id'],
     ).toBe('order-42');
   });
 });
@@ -94,7 +94,7 @@ describe('status semantics', () => {
   it('a 5xx sets error status', () => {
     completeServerSpan(start('POST').span, { statusCode: 503 });
 
-    expect(spanNamed('POST /api/cuenta/detalle')?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(spanNamed('POST /api/accounts/detail')?.status.code).toBe(SpanStatusCode.ERROR);
   });
 
   it('a 4xx does not', () => {
@@ -102,13 +102,13 @@ describe('status semantics', () => {
     // panel useless. (The opposite holds on a client span, where a 4xx means *our* call failed.)
     completeServerSpan(start('POST').span, { statusCode: 404 });
 
-    expect(spanNamed('POST /api/cuenta/detalle')?.status.code).not.toBe(SpanStatusCode.ERROR);
+    expect(spanNamed('POST /api/accounts/detail')?.status.code).not.toBe(SpanStatusCode.ERROR);
   });
 
   it('an error sets error status and records the exception', () => {
     completeServerSpan(start('POST').span, { error: new Error('boom') });
 
-    expect(spanNamed('POST /api/cuenta/detalle')?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(spanNamed('POST /api/accounts/detail')?.status.code).toBe(SpanStatusCode.ERROR);
   });
 
   it('an aborted call is an error', () => {
@@ -116,14 +116,14 @@ describe('status semantics', () => {
     // expressed here as a transport-agnostic flag rather than as knowledge of `res.writableEnded`.
     completeServerSpan(start('POST').span, { statusCode: 200, aborted: true });
 
-    expect(spanNamed('POST /api/cuenta/detalle')?.status.code).toBe(SpanStatusCode.ERROR);
+    expect(spanNamed('POST /api/accounts/detail')?.status.code).toBe(SpanStatusCode.ERROR);
   });
 
   it('a transport with no status code produces a span with none', () => {
     // gRPC has its own status model. Passing no HTTP status must not invent one.
     completeServerSpan(start('POST').span);
 
-    const span = spanNamed('POST /api/cuenta/detalle');
+    const span = spanNamed('POST /api/accounts/detail');
 
     expect(span?.attributes['http.response.status_code']).toBeUndefined();
     expect(span?.status.code).not.toBe(SpanStatusCode.ERROR);

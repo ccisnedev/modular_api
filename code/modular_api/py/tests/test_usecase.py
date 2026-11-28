@@ -20,7 +20,7 @@ class SumInput(Input):
 class SumOutput(Output):
     """Result of the sum operation."""
 
-    resultado: int = 0
+    result: int = 0
 
     @property
     def status_code(self) -> int:
@@ -47,7 +47,7 @@ class SumUseCase(UseCase[SumInput, SumOutput]):
     async def execute(self) -> SumOutput:
         a = self._input.a or 0
         b = self._input.b or 0
-        return SumOutput(resultado=a + b)
+        return SumOutput(result=a + b)
 
 
 # ── Input tests ─────────────────────────────────────────────────────
@@ -79,16 +79,16 @@ class TestOutput:
             Output()  # type: ignore[abstract]
 
     def test_concrete_output_to_json(self) -> None:
-        out = SumOutput(resultado=7)
-        assert out.to_json() == {"resultado": 7}
+        out = SumOutput(result=7)
+        assert out.to_json() == {"result": 7}
 
     def test_concrete_output_to_schema(self) -> None:
         schema = SumOutput.to_schema()
         assert schema["type"] == "object"
-        assert "resultado" in schema["properties"]  # type: ignore[operator]
+        assert "result" in schema["properties"]  # type: ignore[operator]
 
     def test_concrete_output_status_code(self) -> None:
-        out = SumOutput(resultado=0)
+        out = SumOutput(result=0)
         assert out.status_code == 200
 
 
@@ -112,12 +112,12 @@ class TestUseCase:
         uc = SumUseCase(SumInput(a=3, b=4))
         assert uc.validate() is None
         output = await uc.execute()
-        assert output.resultado == 7
+        assert output.result == 7
 
     async def test_execute_output_serializes(self) -> None:
         uc = SumUseCase(SumInput(a=10, b=20))
         output = await uc.execute()
-        assert output.to_json() == {"resultado": 30}
+        assert output.to_json() == {"result": 30}
 
     def test_logger_defaults_to_none(self) -> None:
         uc = SumUseCase(SumInput(a=1, b=2))

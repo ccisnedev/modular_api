@@ -3,11 +3,11 @@
 **It did not.** ``Input.from_json`` and ``Output.from_json`` were annotated ``-> Input`` / ``-> Output``,
 so for every consumer DTO the inherited factory was declared to return the base class:
 
-    class CuentaInput(Input):
-        cuenta_id: str
+    class AccountInput(Input):
+        account_id: str
 
-    parsed = CuentaInput.from_json(payload)   # declared: Input
-    parsed.cuenta_id                          # error: unknown attribute on "Input"
+    parsed = AccountInput.from_json(payload)   # declared: Input
+    parsed.account_id                          # error: unknown attribute on "Input"
 
 The value at runtime was always the subclass — ``cls.model_validate`` builds ``cls`` — so nothing
 misbehaved. What broke was every consumer's type checker, which had to be silenced with a cast on each
@@ -45,18 +45,18 @@ class _ProbeOutput(Output):
 
 
 def test_input_from_json_returns_the_subclass() -> None:
-    parsed = _ProbeInput.from_json({"name": "socia"})
+    parsed = _ProbeInput.from_json({"name": "orders"})
 
     assert_type(parsed, _ProbeInput)
-    assert parsed.name == "socia"
+    assert parsed.name == "orders"
     assert isinstance(parsed, _ProbeInput)
 
 
 def test_output_from_json_returns_the_subclass() -> None:
-    parsed = _ProbeOutput.from_json({"greeting": "hola"})
+    parsed = _ProbeOutput.from_json({"greeting": "hello"})
 
     assert_type(parsed, _ProbeOutput)
-    assert parsed.greeting == "hola"
+    assert parsed.greeting == "hello"
     assert isinstance(parsed, _ProbeOutput)
 
 

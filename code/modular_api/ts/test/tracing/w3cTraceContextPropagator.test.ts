@@ -94,7 +94,7 @@ describe('W3CTraceContextPropagator', () => {
     it('verbatim, preserving order', () => {
       // W3C makes tracestate ordering significant: the leftmost entry is the most
       // recently updated system. This API keeps the raw string, so order survives.
-      const raw = 'rojo=00f067aa0ba902b7,congo=t61rcWkgMzE';
+      const raw = 'red=00f067aa0ba902b7,congo=t61rcWkgMzE';
       const spanContext = trace.getSpanContext(
         extractFrom({ [TRACEPARENT_HEADER]: SAMPLED, [TRACESTATE_HEADER]: raw }),
       );
@@ -181,9 +181,9 @@ describe('W3CTraceContextPropagator', () => {
       traceId: TRACE_ID,
       spanId: SPAN_ID,
       traceFlags: TraceFlags.SAMPLED,
-      traceState: createTraceState('rojo=00f067aa0ba902b7'),
+      traceState: createTraceState('red=00f067aa0ba902b7'),
     });
-    expect(withState[TRACESTATE_HEADER]).toBe('rojo=00f067aa0ba902b7');
+    expect(withState[TRACESTATE_HEADER]).toBe('red=00f067aa0ba902b7');
   });
 
   it('injects nothing when there is no span context to propagate', () => {

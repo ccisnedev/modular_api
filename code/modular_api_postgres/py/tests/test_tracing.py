@@ -55,15 +55,15 @@ _T = TypeVar("_T")
 _SETTINGS = DbConnectionSettings.from_environment(
     environment={
         "MODULAR_API_POSTGRES_HOST": "db.internal",
-        "MODULAR_API_POSTGRES_DATABASE": "socia",
+        "MODULAR_API_POSTGRES_DATABASE": "orders",
     }
 )
 
 _SELECT_USERS = DbCommand(
     kind=DbCommandKind.QUERY,
-    text="SELECT id, dni FROM cuenta WHERE dni = @dni",
+    text="SELECT id, document FROM accounts WHERE document = @document",
     parameters=("12345678",),
-    label="SELECT cuenta",
+    label="SELECT accounts",
 )
 
 
@@ -107,7 +107,7 @@ def _within_server_span(body: Callable[[], object]) -> None:
     Exactly as the client span in ``macss-modular-api-rest-client`` is. There is no separate wiring
     for it.
     """
-    server_span = _tracer.start_span("POST /api/cuenta", kind=SpanKind.SERVER)
+    server_span = _tracer.start_span("POST /api/accounts", kind=SpanKind.SERVER)
     with trace.use_span(server_span, end_on_exit=True):
         body()
 
@@ -121,7 +121,7 @@ def test_a_span_wraps_command_execution_named_by_the_command_label() -> None:
     # anything parsed out of the SQL.
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    assert "SELECT cuenta" in _span_names()
+    assert "SELECT accounts" in _span_names()
 
 
 def test_an_unlabelled_command_falls_back_to_operation_and_namespace() -> None:
@@ -130,15 +130,15 @@ def test_an_unlabelled_command_falls_back_to_operation_and_namespace() -> None:
         lambda: _client().query(DbCommand(kind=DbCommandKind.QUERY, text="SELECT 1"))
     )
 
-    assert "SELECT socia" in _span_names()
+    assert "SELECT orders" in _span_names()
 
 
 def test_the_span_is_kind_client_and_a_child_of_the_active_server_span() -> None:
     # kind=client, not internal: a database call leaves the process.
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    server = _span_named("POST /api/cuenta")
-    command = _span_named("SELECT cuenta")
+    server = _span_named("POST /api/accounts")
+    command = _span_named("SELECT accounts")
 
     assert command is not None and server is not None
     assert command.context is not None and server.context is not None
@@ -149,14 +149,14 @@ def test_the_span_is_kind_client_and_a_child_of_the_active_server_span() -> None
 def test_records_the_stable_database_attributes() -> None:
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
     attributes = span.attributes or {}
 
     assert attributes["db.system.name"] == "postgresql"
-    assert attributes["db.namespace"] == "socia"
+    assert attributes["db.namespace"] == "orders"
     assert attributes["db.operation.name"] == "SELECT"
-    assert attributes["db.query.summary"] == "SELECT cuenta"
+    assert attributes["db.query.summary"] == "SELECT accounts"
     assert attributes["server.address"] == "db.internal"
     assert attributes["server.port"] == 5432
 
@@ -166,7 +166,7 @@ def test_emits_none_of_the_deprecated_database_attributes() -> None:
     # loudly: it looks like the instrumentation not working.
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
     attributes = span.attributes or {}
 
@@ -179,7 +179,7 @@ def test_db_system_name_is_the_registered_value_not_our_engine_id() -> None:
     # Postgres dashboards off this attribute would not match on `postgres`.
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
     assert (span.attributes or {})["db.system.name"] == "postgresql"
 
@@ -187,7 +187,7 @@ def test_db_system_name_is_the_registered_value_not_our_engine_id() -> None:
 def test_the_row_count_is_recorded() -> None:
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
     assert (span.attributes or {})["db.response.returned_rows"] == 1
 
@@ -198,22 +198,22 @@ def test_execute_and_scalar_are_instrumented_too_with_their_own_operations() -> 
         client.execute(
             DbCommand(
                 kind=DbCommandKind.EXECUTE,
-                text="UPDATE cuenta SET saldo = 0",
-                label="UPDATE cuenta",
+                text="UPDATE accounts SET balance = 0",
+                label="UPDATE accounts",
             )
         )
         client.scalar(
             DbCommand(
                 kind=DbCommandKind.SCALAR,
-                text="SELECT count(*) FROM cuenta",
-                label="COUNT cuenta",
+                text="SELECT count(*) FROM accounts",
+                label="COUNT accounts",
             )
         )
 
     _within_server_span(body)
 
-    updated = _span_named("UPDATE cuenta")
-    counted = _span_named("COUNT cuenta")
+    updated = _span_named("UPDATE accounts")
+    counted = _span_named("COUNT accounts")
 
     assert updated is not None and counted is not None
     assert (updated.attributes or {})["db.operation.name"] == "UPDATE"
@@ -245,7 +245,7 @@ def test_an_unrecognised_leading_token_yields_no_operation_name() -> None:
 def test_db_query_text_is_absent_by_default() -> None:
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
     assert "db.query.text" not in (span.attributes or {})
 
@@ -255,10 +255,10 @@ def test_db_query_text_is_present_when_explicitly_opted_in() -> None:
         lambda: _client(options=DbTracingOptions(include_query_text=True)).query(_SELECT_USERS)
     )
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
     assert (span.attributes or {})["db.query.text"] == (
-        "SELECT id, dni FROM cuenta WHERE dni = @dni"
+        "SELECT id, document FROM accounts WHERE document = @document"
     )
 
 
@@ -269,7 +269,7 @@ def test_parameter_values_are_never_recorded_even_when_the_text_is() -> None:
         lambda: _client(options=DbTracingOptions(include_query_text=True)).query(_SELECT_USERS)
     )
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
 
     for value in (span.attributes or {}).values():
@@ -292,7 +292,7 @@ def test_a_failed_command_sets_error_status_and_records_the_failure_kind() -> No
     # result. A decorator that only wrapped a try/except would report every timeout as OK.
     _within_server_span(lambda: _client(failure=_TIMEOUT).query(_SELECT_USERS))
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
     attributes = span.attributes or {}
 
@@ -308,14 +308,14 @@ def test_the_failure_message_is_not_copied_into_the_span() -> None:
             failure=DbFailure(
                 kind=DbFailureKind.CONSTRAINT,
                 code="23505",
-                message="duplicate key value violates unique constraint: dni=12345678",
+                message="duplicate key value violates unique constraint: document=12345678",
                 retryable=False,
                 transient=False,
             )
         ).query(_SELECT_USERS)
     )
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
 
     for value in (span.attributes or {}).values():
@@ -325,7 +325,7 @@ def test_the_failure_message_is_not_copied_into_the_span() -> None:
 def test_the_span_is_still_ended_when_the_command_fails() -> None:
     _within_server_span(lambda: _client(failure=_TIMEOUT).query(_SELECT_USERS))
 
-    span = _span_named("SELECT cuenta")
+    span = _span_named("SELECT accounts")
     assert span is not None
     assert span.end_time is not None
 
@@ -341,7 +341,7 @@ def _transaction_body(context: DbTransactionContext[str]) -> DbResult[int]:
 def test_a_transaction_span_wraps_the_body() -> None:
     _within_server_span(lambda: _client().transaction(_transaction_body))
 
-    assert "TRANSACTION socia" in _span_names()
+    assert "TRANSACTION orders" in _span_names()
 
 
 def test_commands_inside_the_body_nest_under_the_transaction_span() -> None:
@@ -350,8 +350,8 @@ def test_commands_inside_the_body_nest_under_the_transaction_span() -> None:
     # issued through the transaction context as well.
     _within_server_span(lambda: _client().transaction(_transaction_body))
 
-    transaction = _span_named("TRANSACTION socia")
-    command = _span_named("SELECT cuenta")
+    transaction = _span_named("TRANSACTION orders")
+    command = _span_named("SELECT accounts")
 
     assert transaction is not None and command is not None
     assert command.parent is not None and transaction.context is not None
@@ -372,7 +372,7 @@ def test_a_failed_transaction_sets_error_status_on_the_transaction_span() -> Non
 
     _within_server_span(lambda: _client().transaction(failing))
 
-    transaction = _span_named("TRANSACTION socia")
+    transaction = _span_named("TRANSACTION orders")
     assert transaction is not None
     assert transaction.status.status_code is StatusCode.ERROR
     assert (transaction.attributes or {})["modular_api.db.failure_kind"] == "serialization"
@@ -387,14 +387,14 @@ def test_acquiring_a_session_produces_its_own_span() -> None:
     # happened.
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    assert "CONNECT socia" in _span_names()
+    assert "CONNECT orders" in _span_names()
 
 
 def test_the_acquisition_span_precedes_the_command_span() -> None:
     _within_server_span(lambda: _client().query(_SELECT_USERS))
 
-    connect = _span_named("CONNECT socia")
-    command = _span_named("SELECT cuenta")
+    connect = _span_named("CONNECT orders")
+    command = _span_named("SELECT accounts")
 
     assert connect is not None and command is not None
     assert connect.start_time is not None and command.start_time is not None
@@ -414,10 +414,10 @@ def test_a_failed_acquisition_is_an_error_and_no_command_span_follows() -> None:
         ).query(_SELECT_USERS)
     )
 
-    connect = _span_named("CONNECT socia")
+    connect = _span_named("CONNECT orders")
     assert connect is not None
     assert connect.status.status_code is StatusCode.ERROR
-    assert "SELECT cuenta" not in _span_names()
+    assert "SELECT accounts" not in _span_names()
 
 
 # --- without tracing configured (gate G3) -----------------------------------
@@ -435,7 +435,7 @@ def test_an_unwrapped_client_produces_no_spans() -> None:
         ).query(_SELECT_USERS)
     )
 
-    assert "SELECT cuenta" not in _span_names()
+    assert "SELECT accounts" not in _span_names()
 
 
 def test_a_wrapped_client_with_no_active_span_emits_nothing() -> None:
@@ -457,7 +457,7 @@ def test_wrapping_preserves_the_provider_description_and_settings() -> None:
     client = _client()
 
     assert client.describe().engine_id == "postgres"
-    assert client.settings.database == "socia"
+    assert client.settings.database == "orders"
 
 
 # --- fakes ------------------------------------------------------------------

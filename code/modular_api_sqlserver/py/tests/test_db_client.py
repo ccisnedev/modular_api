@@ -522,19 +522,19 @@ def test_db_parameter_input_output_marks_bidirectional_parameters() -> None:
 
 
 def test_db_parameter_defaults_direction_to_input_when_constructed_directly() -> None:
-    param = DbParameter(name="name", value="foto.jpg")
+    param = DbParameter(name="name", value="photo.jpg")
     assert param.direction is DbParameterDirection.INPUT
 
 
 def test_db_parameter_flows_through_db_command_parameters_unchanged() -> None:
     command = DbCommand(
         kind=DbCommandKind.PROCEDURE,
-        text="spEliminarFoto",
-        parameters=(DbParameter.input("nombre", "foto.jpg"), "positional-still-allowed"),
+        text="spDeletePhoto",
+        parameters=(DbParameter.input("name", "photo.jpg"), "positional-still-allowed"),
     )
     assert len(command.parameters) == 2
     assert isinstance(command.parameters[0], DbParameter)
-    assert command.parameters[0].name == "nombre"
+    assert command.parameters[0].name == "name"
     assert command.parameters[1] == "positional-still-allowed"
 
 

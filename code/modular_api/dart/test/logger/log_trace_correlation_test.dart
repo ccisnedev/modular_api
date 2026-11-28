@@ -69,7 +69,7 @@ void main() {
     });
 
     await handler(
-      Request('GET', Uri.parse('http://localhost/api/cuenta/ping'),
+      Request('GET', Uri.parse('http://localhost/api/accounts/ping'),
           headers: headers),
     );
 
@@ -162,7 +162,7 @@ void main() {
       // line points at a trace that does not contain it.
       final logs = await logsFor(tracing: tracingOptions());
 
-      final span = spans.findSpanByName('GET /api/cuenta/ping')!;
+      final span = spans.findSpanByName('GET /api/accounts/ping')!;
       expect(logs.first['trace_id'], equals(span.spanContext.traceId.hexString));
     });
 
@@ -170,7 +170,7 @@ void main() {
       test('is emitted on lines logged after the span exists', () async {
         final logs = await logsFor(tracing: tracingOptions());
 
-        final span = spans.findSpanByName('GET /api/cuenta/ping')!;
+        final span = spans.findSpanByName('GET /api/accounts/ping')!;
         final completed = logs.firstWhere((log) => log['msg'] == 'request completed');
 
         expect(completed['span_id'], equals(span.spanContext.spanId.hexString));
@@ -226,18 +226,18 @@ void main() {
               logLevel: LogLevel.debug,
               serviceName: 'modular_api-test',
               sink: sink,
-              // What socia supplies: the GCP field, built from ids the framework
+              // What the GCP app supplies: the GCP field, built from ids the framework
               // resolved and a project id only the application knows.
               traceFieldFormatter: (traceId, spanId) => {
                 'logging.googleapis.com/trace':
-                    'projects/sociacacsi/traces/$traceId',
+                    'projects/example-project/traces/$traceId',
                 if (spanId != null) 'logging.googleapis.com/spanId': spanId,
               },
             ),
           )
           .addHandler((Request request) async => Response.ok(''));
 
-      await handler(Request('GET', Uri.parse('http://localhost/api/cuenta/ping')));
+      await handler(Request('GET', Uri.parse('http://localhost/api/accounts/ping')));
 
       final logs = sink
           .toString()
@@ -249,7 +249,7 @@ void main() {
       final completed = logs.firstWhere((log) => log['msg'] == 'request completed');
       expect(
         completed['logging.googleapis.com/trace'] as String,
-        startsWith('projects/sociacacsi/traces/'),
+        startsWith('projects/example-project/traces/'),
       );
       expect(completed['logging.googleapis.com/spanId'], isNotNull);
     });
@@ -273,7 +273,7 @@ void main() {
           )
           .addHandler((Request request) async => Response.ok(''));
 
-      await handler(Request('GET', Uri.parse('http://localhost/api/cuenta/ping')));
+      await handler(Request('GET', Uri.parse('http://localhost/api/accounts/ping')));
 
       final logs = sink
           .toString()

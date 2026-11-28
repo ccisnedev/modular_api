@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "macss-modular-api"
-version = "0.8.0"
+version = "0.8.3"
 description = "Use-case-centric toolkit for building modular APIs with Starlette. Define UseCase classes (input → validate → execute → output), connect them to HTTP routes, and expose OpenAPI documentation automatically."
 readme = "README.md"
 license = "MIT"
@@ -90,8 +90,8 @@ reportUnusedClass = false
 # off a different object — and both were fixed rather than silenced.
 reportPrivateUsage = false
 # `tools/` are developer scripts run by hand from this repository — same standing as `tests/`: they
-# bind nobody outside it. Sin esta entrada quedaban bajo strict completo, y `tools/dump_span_shape.py`
-# fallaba por el tipo parcial de `httpx.post`. Lo descubrio CI, no una corrida local.
+# bind nobody outside it. Without this entry they fell under full strict mode, and `tools/dump_span_shape.py`
+# failed on the partial type of `httpx.post`. CI found it, not a local run.
 [[tool.pyright.executionEnvironments]]
 root = "tools"
 reportUnknownMemberType = false
