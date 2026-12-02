@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Input, LogLevel, ModularApi, Output, UseCase, type ModularApiOptions } from '../../src';
 
+const EXPLICIT_EXPOSURE: ModularApiOptions = { docs: { access: 'public' }, health: { details: 'always' } };
+
 const defaultLimit = 102_400;
 const servers: Server[] = [];
 
@@ -30,7 +32,8 @@ function jsonOfSize(bytes: number): string {
 
 async function serve(options: ModularApiOptions = {}) {
   const handled = vi.fn();
-  const api = new ModularApi({ logLevel: LogLevel.emergency, ...options });
+  // Exposure set explicitly, so the warnings these tests count are only the ones under test (#90).
+  const api = new ModularApi({ logLevel: LogLevel.emergency, ...EXPLICIT_EXPOSURE, ...options });
   api.use((req, res) => {
     handled(req.body);
     res.json(req.body);

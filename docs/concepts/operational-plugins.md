@@ -7,11 +7,14 @@ server root.
 
 | Endpoint | Method | Path (example with `basePath: '/api/v1'`) | Default |
 |---|---|---|---|
-| Health | GET | `/api/v1/health` | always on |
-| Swagger UI / docs | GET | `/api/v1/docs` | always on |
-| OpenAPI JSON | GET | `/api/v1/openapi.json` | always on |
-| OpenAPI YAML | GET | `/api/v1/openapi.yaml` | always on |
+| Health | GET | `/api/v1/health` | always on; detail controlled by `health.details` |
+| Swagger UI / docs | GET | `/api/v1/docs` | on unless `docs` turns it off (off from 0.9.0) |
+| OpenAPI JSON | GET | `/api/v1/openapi.json` | same as docs |
+| OpenAPI YAML | GET | `/api/v1/openapi.yaml` | same as docs |
 | Metrics | GET | `/api/v1/metrics` | opt-in (`metricsEnabled: true`) |
+
+Whether docs and health details are exposed is an explicit decision of each API; see
+[Exposure](#exposure) below.
 
 **Tracing is deliberately absent from this table.** It is the framework's third
 observability signal, but it has no endpoint: spans leave through an exporter the
@@ -35,13 +38,68 @@ After upgrading:
 See also [migration/0.4-to-0.5.md](../migration/0.4-to-0.5.md) and
 [pitfalls.md](../pitfalls.md).
 
+## Exposure
+
+Documentation and specifications are useful during development and for APIs published to third
+parties. For a private API they disclose its full contract to anyone who can reach the port, and
+`/health` details can disclose versions and dependency errors. Exposure is therefore configured
+explicitly ([ADR-0007](../adr/0007-secure-by-default-operational-endpoints.md), issue #90).
+
+```ts
+// TypeScript
+new ModularApi({
+  docs: false,                                   // /docs, /openapi.json, /openapi.yaml not registered
+  // docs: { access: 'public' },                 // UI + JSON + YAML
+  // docs: { access: 'public', ui: false },      // JSON + YAML only
+  health: { details: 'never' },                  // /health returns only {"status": ...}
+  // health: { details: 'always' },              // version, releaseId and every check
+});
+```
+
+```dart
+// Dart
+ModularApi(
+  docs: const DocsExposure.off(),                // or DocsExposure.public(ui: false)
+  health: const HealthOptions(details: HealthDetails.never),
+);
+```
+
+```python
+# Python
+ModularApi(
+    docs=False,                                  # or DocsExposure(ui=False)
+    health=HealthOptions(details="never"),
+)
+```
+
+- `docs` applies to the three documentation routes together. When it is off they are **not
+  registered**, so every path variant (`/docs/`, `/DOCS`, `//docs`, `%2Fdocs`, ...) answers 404.
+- `/health` is always registered and public, because probes and load balancers call it without
+  credentials. With `details: 'never'` a failing check still answers 503, but its name and output
+  are not in the body.
+- An invalid value (for example `docs: true`) stops the API at construction; it never falls back
+  to public.
+- The startup log shows the effective exposure, e.g.
+  `Operational endpoints: docs=off health.details=never metrics=off`.
+
+**Defaults.** Until 0.9.0, an unset `docs` keeps the docs public and an unset `health.details`
+keeps the full document, and each logs a deprecation warning at startup. From 0.9.0 the defaults
+are `docs: false` and `health.details: 'never'`. To keep the previous behavior, set
+`docs: { access: 'public' }` and `health: { details: 'always' }`. To enable docs only in
+development, set `docs` from your own configuration; the framework does not infer it from the
+environment.
+
+With docs off, the running service does not serve its contract. Generate clients against a
+development deployment with docs enabled.
+
 ## Health check endpoint
 
 `GET {basePath}/health` returns an
 [IETF Health Check Response](https://datatracker.ietf.org/doc/html/draft-inadarei-api-health-check)
 with `Content-Type: application/health+json`.
 
-Without registered checks it responds 200 with:
+With `health.details: 'always'` (the default until 0.9.0) and no registered checks it responds 200
+with:
 
 ```json
 { "status": "pass", "version": "1.0.0", "releaseId": "1.0.0-debug", "checks": {} }
