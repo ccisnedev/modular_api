@@ -90,6 +90,29 @@ choose the address the guard sees.
 
 See [Exposure](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#exposure).
 
+### Export the OpenAPI document (since 0.9.1)
+
+`export_openapi()` returns the same document `/openapi.json` serves, plugin routes included,
+without starting the server and without enabling `docs`. Use it to publish the contract as a
+build artifact:
+
+```python
+# scripts/export_openapi.py - builds the same ModularApi as the server, without serve()
+from pathlib import Path
+
+from myapp.api import build_api
+
+api = build_api()
+Path("openapi.json").write_text(api.export_openapi(), encoding="utf-8")
+Path("openapi.yaml").write_text(api.export_openapi("yaml"), encoding="utf-8")
+```
+
+- Plugin `setup()` and `shutdown()` run; `validate()` does not, so no database is needed.
+- `servers` comes from the argument (`export_openapi(servers=[...])`) or the constructor. With
+  neither, the document has no `servers` entry (the served one defaults to `http://localhost:<port>`).
+- It is synchronous, like `build()`. Call it from plain code, not from a running event loop, if a
+  plugin registers an async shutdown callback.
+
 ---
 
 ## Features
