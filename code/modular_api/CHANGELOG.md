@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.2](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.1...modular_api-v0.9.2) (2026-12-03)
+
+
+### Features
+
+* **dart:** liveness and readiness probes, /health/live and /health/ready ([#92](https://github.com/ccisnedev/modular_api/issues/92)) ([#115](https://github.com/ccisnedev/modular_api/issues/115)) ([2bf2eb7](https://github.com/ccisnedev/modular_api/commit/2bf2eb71bd621c48344ef5bd860a56cefd037017))
+* **py:** liveness and readiness probes, /health/live and /health/ready ([#92](https://github.com/ccisnedev/modular_api/issues/92)) ([#114](https://github.com/ccisnedev/modular_api/issues/114)) ([1b65a6a](https://github.com/ccisnedev/modular_api/commit/1b65a6aaabf519e279cc8f5a0b41f23c36207f76))
+* **ts:** liveness and readiness probes, /health/live and /health/ready ([#92](https://github.com/ccisnedev/modular_api/issues/92)) ([#112](https://github.com/ccisnedev/modular_api/issues/112)) ([e5e2927](https://github.com/ccisnedev/modular_api/commit/e5e292741537c2d08abcb69b17a375346cede3d5))
+
 ## [0.9.1](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.0...modular_api-v0.9.1) (2026-12-03)
 
 
