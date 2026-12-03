@@ -14,6 +14,9 @@ server root.
 | OpenAPI YAML | GET | `/api/v1/openapi.yaml` | same as docs |
 | Metrics | GET | `/api/v1/metrics` | opt-in (`metricsEnabled: true`) |
 
+With [`management`](#management-listener-since-093) set, the metrics, the docs and the health details are
+served by a second listener; the main one keeps a status-only `/health`.
+
 Whether docs and health details are exposed is an explicit decision of each API; see
 [Exposure](#exposure) below.
 
@@ -278,6 +281,97 @@ assembly as `serve()`, on a plugin host that never listens:
 - Plugin `setup()` and `shutdown()` run; `validate()` does not, so no database is needed.
 - `servers` comes from the export option or the constructor. With neither, the document has no
   `servers` entry instead of a guessed `localhost` URL.
+
+## Management listener (since 0.9.3)
+
+By default every endpoint is served by the main listener. `management` serves the operational
+endpoints from a second listener, so they can be bound to another interface or port than the business
+API (issue #93). It is off by default: with `management: false` nothing changes.
+
+```ts
+new ModularApi({
+  basePath: '/api',
+  health: { details: 'always', probes: true },
+  metrics: { access: 'public' },
+  docs: { access: 'public' },
+  management: {
+    port: 9464,            // required; 0 asks the OS for a free port
+    host: '127.0.0.1',     // default; any other interface is an explicit decision
+    docs: true,            // default; false keeps /docs and the OpenAPI document on the main listener
+  },
+});
+```
+
+`serve()` still returns the main server. The management server is available afterwards as the
+read-only `api.managementServer` (useful with `port: 0`: `api.managementServer.address()`).
+Paths keep the `basePath` on both listeners, so moving an endpoint only changes the port. The access of
+each endpoint (`public`, `protected` with a guard, `health.details`) applies unchanged on the management
+listener.
+
+| Endpoint | Main listener | Management listener |
+|---|---|---|
+| Business routes and plugin routes that are not operational | served | 404 |
+| `/health` | status only: `{"status": ...}`, 200/503, whatever `health.details` says | follows `health.details` (full document, guards, no-store) |
+| `/health/live`, `/health/ready` (with `health.probes`) | status only | follows `health.details` |
+| `/metrics` | 404 | served, with its access |
+| `/docs`, `/openapi.json`, `/openapi.yaml` | 404 with `management.docs: true` (default); served with `docs: false` | served with `management.docs: true`; 404 with `docs: false` |
+
+Other plugin routes registered with `visibility: 'operational'` move to the management listener
+together with the official ones.
+
+A status-only `/health` stays on the main listener on purpose: a health check that only reaches the
+management port can report `pass` while the main listener is stuck. The orchestrator keeps probing the
+port that serves traffic.
+
+### Kubernetes probes and Prometheus scraping
+
+Probe the main port, scrape the management port:
+
+```yaml
+livenessProbe:
+  httpGet: { path: /api/health/live, port: 8080 }
+readinessProbe:
+  httpGet: { path: /api/health/ready, port: 8080 }
+```
+
+```yaml
+# Prometheus scrape config
+scrape_configs:
+  - job_name: my-api
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ['my-api:9464']
+```
+
+Binding `management.host` to `0.0.0.0` is needed for Prometheus to reach a pod; do it only together
+with the network controls below.
+
+> **A separate port is not a security control by itself.** Anyone who can reach the management port
+> can reach what is served there. Pair it with network controls: a Kubernetes `NetworkPolicy` that
+> admits only the scraper, a firewall rule, or the default `127.0.0.1` binding. Use `access: 'protected'`
+> when the endpoint must also check the caller.
+
+### Lifecycle
+
+- `management.port` equal to the main port (other than `0`) makes `serve()` reject before anything is
+  bound.
+- If the management port cannot be bound (for example `EADDRINUSE`), `serve()` rejects, the main
+  listener is closed again and the plugins shut down once.
+- Closing either server closes the other. Closing the main server stops it first and then closes the
+  management listener; closing the management server closes the main one once it has drained.
+  Plugin and tracing shutdown run exactly once.
+
+### What runs on the management listener
+
+Only the framework's own pipeline: request logging (operational routes are already excluded from the
+logs, so only stray requests show up) and the operational routes.
+
+- Middlewares registered with `use()` do **not** run there, nor do plugin middlewares and tracing. No
+  application authentication, CORS or rate limiting applies: protect the endpoints with the exposure
+  controls above and the network.
+- The metrics middleware does not run there either, so management traffic is never counted. Business
+  traffic on the main listener is still counted and is what `/metrics` reports.
+- `exportOpenApi()` is unaffected: it opens no listener and the contract excludes operational routes.
 
 ## Metrics endpoint
 
