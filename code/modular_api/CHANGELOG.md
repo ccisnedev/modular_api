@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.5](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.4...modular_api-v0.8.5) (2026-12-03)
+
+
+### Features
+
+* **dart:** protected access for docs, health details and metrics ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#101](https://github.com/ccisnedev/modular_api/issues/101)) ([1adf9fd](https://github.com/ccisnedev/modular_api/commit/1adf9fd8fbe3b3a3e29c73b8d4bb76b5d9932545))
+* **py:** protected access for docs, health details and metrics ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#102](https://github.com/ccisnedev/modular_api/issues/102)) ([666a8d1](https://github.com/ccisnedev/modular_api/commit/666a8d1383e1bc1bba9044593d608cc947140dcf))
+* **ts:** protected access for docs, health details and metrics ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#99](https://github.com/ccisnedev/modular_api/issues/99)) ([a890a99](https://github.com/ccisnedev/modular_api/commit/a890a997e48c1e701e4338641e7bfb014979c0ff))
+
 ## [0.8.4](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.3...modular_api-v0.8.4) (2026-12-03)
 
 
