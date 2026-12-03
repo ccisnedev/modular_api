@@ -134,6 +134,26 @@ new ModularApi({
 
 See [Exposure](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#exposure).
 
+### Export the OpenAPI document (since 0.9.1)
+
+`exportOpenApi()` returns the same document `/openapi.json` serves, plugin routes included,
+without starting the server and without enabling `docs`. Use it to publish the contract as a
+build artifact:
+
+```ts
+// scripts/export-openapi.ts — builds the same ModularApi as the server, without serve()
+import { writeFile } from 'node:fs/promises';
+import { buildApi } from '../src/api';
+
+const api = buildApi();
+await writeFile('openapi.json', await api.exportOpenApi());
+await writeFile('openapi.yaml', await api.exportOpenApi({ format: 'yaml' }));
+```
+
+- Plugin `setup()` and `shutdown()` run; `validate()` does not, so no database is needed.
+- `servers` comes from the option or the constructor. With neither, the document has no
+  `servers` entry (the served one defaults to `http://localhost:<port>`).
+
 ---
 
 ## Features

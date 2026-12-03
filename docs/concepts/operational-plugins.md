@@ -89,7 +89,8 @@ logged a deprecation warning. To keep that behavior, set `docs: { access: 'publi
 development, set `docs` from your own configuration; the framework does not infer it from the
 environment.
 
-With docs off, the running service does not serve its contract. Generate clients against a
+With docs off, the running service does not serve its contract. Export it at build time instead
+(see [Exporting the document](#exporting-the-document-since-091)), or generate clients against a
 development deployment with docs enabled.
 
 ### Protected access (since 0.8.5)
@@ -228,6 +229,25 @@ the registered use cases plus, since 0.5.0, any plugin routes that declare an
 The `servers` constructor option controls the OpenAPI `servers` list (shown in the
 "Try it out" dropdown); when omitted, `serve()` generates
 `[{ url: 'http://localhost:{port}' }]`.
+
+### Exporting the document (since 0.9.1)
+
+The document can be produced without starting the server (issue #91), for example in a build or
+release pipeline. Plugin routes are part of the contract (ADR-0003) and only exist after each
+plugin's `setup()`, so calling the spec builder directly would miss them. The export runs the same
+assembly as `serve()`, on a plugin host that never listens:
+
+| SDK | Call |
+|---|---|
+| TypeScript | `await api.exportOpenApi({ format: 'json' \| 'yaml', servers? })` |
+| Python | `api.export_openapi(format="json" \| "yaml", servers=None)` (synchronous; a plugin with an async `shutdown` needs it called outside a running event loop) |
+
+- The result is identical to what `/openapi.json` or `/openapi.yaml` serves for the same
+  configuration, and operational routes are excluded the same way.
+- It does not require `docs` to be enabled and opens no port.
+- Plugin `setup()` and `shutdown()` run; `validate()` does not, so no database is needed.
+- `servers` comes from the export option or the constructor. With neither, the document has no
+  `servers` entry instead of a guessed `localhost` URL.
 
 ## Metrics endpoint
 

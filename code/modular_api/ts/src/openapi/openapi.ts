@@ -9,7 +9,8 @@ import type { RequestHandler } from 'express';
 
 interface OpenApiOptions {
   title: string;
-  port: number;
+  /** Port of the running server, used for the default `servers` entry. Absent when exporting (#91). */
+  port?: number;
   version?: string;
   description?: string;
   servers?: Array<{ url: string; description?: string }>;
@@ -34,7 +35,10 @@ export function buildOpenApiSpec(options: OpenApiOptions): Record<string, unknow
     servers,
   } = options;
 
-  const defaultServers = [{ url: `http://localhost:${port}`, description: 'Local' }];
+  // Without explicit servers, a served spec points at the local port; an exported spec, which has
+  // no port, carries no `servers` at all rather than a guessed URL (issue #91).
+  const resolvedServers =
+    servers ?? (port === undefined ? undefined : [{ url: `http://localhost:${port}`, description: 'Local' }]);
 
   const paths: Record<string, unknown> = {};
   const componentSchemas: Record<string, unknown> = {};
@@ -102,7 +106,7 @@ export function buildOpenApiSpec(options: OpenApiOptions): Record<string, unknow
   return {
     openapi: '3.0.0',
     info: { title, version, description },
-    servers: servers ?? defaultServers,
+    ...(resolvedServers === undefined ? {} : { servers: resolvedServers }),
     paths,
     components: { schemas: componentSchemas },
   };
