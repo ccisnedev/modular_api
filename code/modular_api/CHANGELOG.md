@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.4](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.3...modular_api-v0.8.4) (2026-12-03)
+
+
+### Features
+
+* **dart:** explicit exposure for docs, OpenAPI and health details ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#97](https://github.com/ccisnedev/modular_api/issues/97)) ([2fbeefa](https://github.com/ccisnedev/modular_api/commit/2fbeefafd4988ca50ec00d7aba6f281422ac0eb7))
+* **py:** explicit exposure for docs, OpenAPI and health details ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#98](https://github.com/ccisnedev/modular_api/issues/98)) ([6cc61ca](https://github.com/ccisnedev/modular_api/commit/6cc61cacfdbed4d8e5a7f35d405cfa3bea19e12d))
+* **ts:** explicit exposure for docs, OpenAPI and health details ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#94](https://github.com/ccisnedev/modular_api/issues/94)) ([cae07fd](https://github.com/ccisnedev/modular_api/commit/cae07fd2ea5014702f92f9580ab621bd840904a6))
+
 ## [0.8.3](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.2...modular_api-v0.8.3) (2026-11-28)
 
 
