@@ -139,6 +139,8 @@ describe('OpenAPI spec endpoints (TypeScript)', () => {
 
   async function startServer() {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       title: 'Test API',
       version: '1.0.0',
@@ -220,6 +222,8 @@ describe('OpenAPI spec endpoints (TypeScript)', () => {
   describe('JSON and YAML consistency', () => {
     it('both endpoints represent the same spec', async () => {
       const api = new ModularApi({
+        docs: { access: 'public' },
+        health: { details: 'always' },
         basePath: '/api',
         title: 'Consistency Test',
         version: '2.0.0',
@@ -248,6 +252,8 @@ describe('OpenAPI spec endpoints (TypeScript)', () => {
   describe('Custom servers in OpenAPI spec', () => {
     it('uses localhost default when servers is not provided', async () => {
       const api = new ModularApi({
+        docs: { access: 'public' },
+        health: { details: 'always' },
         basePath: '/api',
         title: 'Default Servers',
         version: '1.0.0',
@@ -264,12 +270,12 @@ describe('OpenAPI spec endpoints (TypeScript)', () => {
 
     it('propagates custom servers to OpenAPI spec', async () => {
       const api = new ModularApi({
+        docs: { access: 'public' },
+        health: { details: 'always' },
         basePath: '/api',
         title: 'Custom Servers',
         version: '1.0.0',
-        servers: [
-          { url: 'https://miapi.example.com', description: 'Production' },
-        ],
+        servers: [{ url: 'https://miapi.example.com', description: 'Production' }],
       });
       api.module('test', (m) => {
         m.usecase('ping', PingUseCase.fromJson, { inputClass: PingInput, outputClass: PingOutput });
@@ -284,6 +290,8 @@ describe('OpenAPI spec endpoints (TypeScript)', () => {
 
     it('supports multiple servers in the OpenAPI spec', async () => {
       const api = new ModularApi({
+        docs: { access: 'public' },
+        health: { details: 'always' },
         basePath: '/api',
         title: 'Multi Servers',
         version: '1.0.0',
@@ -305,12 +313,12 @@ describe('OpenAPI spec endpoints (TypeScript)', () => {
 
     it('preserves server descriptions in spec output', async () => {
       const api = new ModularApi({
+        docs: { access: 'public' },
+        health: { details: 'always' },
         basePath: '/api',
         title: 'Described Servers',
         version: '1.0.0',
-        servers: [
-          { url: 'https://api.example.com', description: 'Main API' },
-        ],
+        servers: [{ url: 'https://api.example.com', description: 'Main API' }],
       });
       api.module('test', (m) => {
         m.usecase('ping', PingUseCase.fromJson, { inputClass: PingInput, outputClass: PingOutput });

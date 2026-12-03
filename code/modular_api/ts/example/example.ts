@@ -35,7 +35,10 @@ const api = new ModularApi({
   //   { url: 'https://miapi.example.com', description: 'Production' },
   //   { url: 'http://192.168.5.82:8080', description: 'LAN' },
   // ],
-  metricsEnabled: true,
+  // The example serves everything; a real deployment decides per environment (ADR-0007).
+  docs: { access: 'public' },
+  health: { details: 'always' },
+  metrics: { access: 'public' },
   logLevel: LogLevel.debug,
 });
 

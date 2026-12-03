@@ -40,7 +40,7 @@ class HelloWorld(UseCase[HelloWorldInput, HelloWorldOutput]):
 
 ```python
 # main.py
-from modular_api import ModularApi, ModuleBuilder
+from modular_api import DocsExposure, ModularApi, ModuleBuilder
 from usecases.hello_world import HelloWorld
 
 
@@ -48,7 +48,12 @@ def build_greetings_module(m: ModuleBuilder) -> None:
     m.usecase("hello-world", HelloWorld)
 
 
-api = ModularApi(base_path="/api/v1", title="My Service", version="1.0.0")
+api = ModularApi(
+    base_path="/api/v1",
+    title="My Service",
+    version="1.0.0",
+    docs=DocsExposure(),  # off by default since 0.9.0; enable it where you want it
+)
 api.module("greetings", build_greetings_module)
 api.serve(port=8080)
 ```
@@ -64,9 +69,9 @@ Operational endpoints (all under the configured `base_path`):
 
 | Endpoint | URL |
 |---|---|
-| Scalar docs | `http://localhost:8080/api/v1/docs` |
+| Scalar docs (with `docs` enabled) | `http://localhost:8080/api/v1/docs` |
 | Health | `http://localhost:8080/api/v1/health` |
-| OpenAPI spec | `http://localhost:8080/api/v1/openapi.json` (also `.yaml`) |
+| OpenAPI spec (with `docs` enabled) | `http://localhost:8080/api/v1/openapi.json` (also `.yaml`) |
 | Metrics (opt-in) | `http://localhost:8080/api/v1/metrics` |
 
 For deployment behind an existing ASGI server, use `app = api.build()` instead of

@@ -38,6 +38,8 @@ describe('GraphQL runtime integration', () => {
 
   it('health reports graphql disabled and endpoint is absent by default', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       title: 'GraphQL Test API',
       version: '1.0.0',
@@ -73,6 +75,8 @@ describe('GraphQL runtime integration', () => {
 
   it('graphql endpoint mounts under basePath and health reports ready when startup succeeds', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       title: 'GraphQL Test API',
       version: '1.0.0',
@@ -105,6 +109,8 @@ describe('GraphQL runtime integration', () => {
 
   it('startup fails when catalog construction fails', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       graphql: new GraphqlOptions({
         catalogFactory: async () => {
@@ -122,6 +128,8 @@ describe('GraphQL runtime integration', () => {
 
   it('startup fails when executor capability is missing', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       graphql: new GraphqlOptions({
         catalogFactory: async () => catalogFixture(),
@@ -137,6 +145,8 @@ describe('GraphQL runtime integration', () => {
 
   it('startup fails when schema generation fails', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       graphql: new GraphqlOptions({
         catalogFactory: async () => catalogFixture(),
@@ -153,6 +163,8 @@ describe('GraphQL runtime integration', () => {
 
   it('startup fails when maxDepth is invalid', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       graphql: new GraphqlOptions({
         catalogFactory: async () => catalogFixture(),
@@ -169,6 +181,8 @@ describe('GraphQL runtime integration', () => {
 
   it('startup fails when maxComplexity is invalid', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       graphql: new GraphqlOptions({
         catalogFactory: async () => catalogFixture(),
@@ -185,6 +199,8 @@ describe('GraphQL runtime integration', () => {
 
   it('startup fails when defaultLimit is invalid', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       graphql: new GraphqlOptions({
         catalogFactory: async () => catalogFixture(),
@@ -201,6 +217,8 @@ describe('GraphQL runtime integration', () => {
 
   it('startup fails when maxLimit is invalid', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       graphql: new GraphqlOptions({
         catalogFactory: async () => catalogFixture(),
@@ -217,6 +235,8 @@ describe('GraphQL runtime integration', () => {
 
   it('startup fails when defaultLimit exceeds maxLimit', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       graphql: new GraphqlOptions({
         catalogFactory: async () => catalogFixture(),
@@ -324,13 +344,11 @@ class ExecutorCapabilityPlugin implements Plugin {
   }
 
   setup(host: PluginHost): void {
-    host.exposeCapability(
-      {
-        id: this.capabilityId,
-        version: '1.0.0',
-        value: this.executor,
-      } as Capability<ReadExecutor>,
-    );
+    host.exposeCapability({
+      id: this.capabilityId,
+      version: '1.0.0',
+      value: this.executor,
+    } as Capability<ReadExecutor>);
   }
 }
 
