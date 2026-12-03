@@ -101,12 +101,10 @@ class ModularApi {
   /// [docs] — Exposure of `/docs`, `/openapi.json` and `/openapi.yaml` (issue
   /// #90, ADR-0007). [DocsExposure.off] does not register them;
   /// `DocsExposure.public(ui: false)` serves the spec without Swagger UI.
-  /// `null` (the default today) means public with a deprecation warning at
-  /// startup; from 0.9.0 the default is [DocsExposure.off].
+  /// `null` (the default) means [DocsExposure.off] (since 0.9.0).
   /// [health] — Health endpoint options. `/health` is always registered and
   /// public; `HealthDetails.never` returns only `{"status": ...}` with the same
-  /// 200/503 codes. An unset `details` means [HealthDetails.always] with a
-  /// deprecation warning at startup; from 0.9.0 the default is `never`.
+  /// 200/503 codes. An unset `details` means [HealthDetails.never] (since 0.9.0).
   ModularApi({
     this.basePath = '/api',
     this.title = 'Modular API',
@@ -394,9 +392,6 @@ class ModularApi {
     /// Print info
     // The effective exposure, so a misconfiguration shows at deploy time (issue #90).
     // URLs are printed only for endpoints that are registered.
-    for (final warning in _exposure.warnings) {
-      stderr.writeln(warning);
-    }
     stdout.writeln('Operational endpoints: ${_exposure.describe()}');
     stdout.writeln('Health on http://localhost:${managedServer.port}${operationalPaths.healthPath}');
     if (_exposure.docsRegistered) {

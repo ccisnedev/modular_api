@@ -23,6 +23,7 @@ void main() {
         basePath: '/api',
         title: 'GraphQL Test API',
         version: '1.0.0',
+        health: const HealthOptions(details: HealthDetails.always),
       );
 
       server = await api.serve(port: 0);
@@ -61,6 +62,7 @@ void main() {
         basePath: '/api',
         title: 'GraphQL Test API',
         version: '1.0.0',
+        health: const HealthOptions(details: HealthDetails.always),
         graphql: GraphqlOptions(
           catalogFactory: () async => _catalog(),
           executionCapabilityId: 'modular_api.sql.read_executor',

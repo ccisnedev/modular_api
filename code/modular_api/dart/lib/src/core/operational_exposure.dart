@@ -8,8 +8,7 @@ enum _Access { off, public, protected }
 /// Exposure of `/docs`, `/openapi.json` and `/openapi.yaml`, which always share it.
 ///
 /// [DocsExposure.off] does not register the routes at all, so every path variant answers 404.
-/// Leaving `docs` unset on `ModularApi` keeps today's behavior (public with UI) and logs a
-/// deprecation warning; from 0.9.0 the default is [DocsExposure.off].
+/// Leaving `docs` unset on `ModularApi` means [DocsExposure.off] (since 0.9.0).
 class DocsExposure {
   final _Access _access;
   final OperationalGuard? _authorize;
@@ -76,7 +75,7 @@ enum HealthDetails {
 
 /// Health endpoint options. `/health` is always registered and public.
 class HealthOptions {
-  /// Default today: [HealthDetails.always] with a deprecation warning. From 0.9.0: [HealthDetails.never].
+  /// Default: [HealthDetails.never] (since 0.9.0).
   /// `null` for [HealthOptions.protected].
   final HealthDetails? details;
 
@@ -128,9 +127,6 @@ class OperationalExposure {
   /// Default `WWW-Authenticate` challenge for a guard that answers unauthenticated without one.
   final String? challenge;
 
-  /// Warnings to log at startup because an option was left unset.
-  final List<String> warnings;
-
   const OperationalExposure({
     required this.docsRegistered,
     required this.docsUi,
@@ -140,7 +136,6 @@ class OperationalExposure {
     required this.metricsPath,
     required this.metricsAccess,
     required this.challenge,
-    required this.warnings,
   });
 
   bool get metricsEnabled => metricsPath != null;
@@ -156,15 +151,6 @@ class OperationalExposure {
   }
 }
 
-const docsDefaultWarning =
-    '[modular_api] `docs` is not set, so /docs, /openapi.json and /openapi.yaml are public. '
-    'From 0.9.0 the default is `docs: DocsExposure.off()`. Set `docs` explicitly to keep the current behavior (issue #90).';
-
-const healthDetailsDefaultWarning =
-    '[modular_api] `health.details` is not set, so /health returns the version, the release id and every check '
-    "with its output. From 0.9.0 the default is 'never'. Set `health.details` explicitly to keep the current "
-    'behavior (issue #90).';
-
 const _defaultMetricsPath = '/metrics';
 
 /// A challenge is put in a response header as is: it must be a non-empty single line.
@@ -173,7 +159,7 @@ bool isValidChallenge(String? value) =>
     value.trim().isNotEmpty &&
     !value.contains(RegExp(r'[\r\n\x00]'));
 
-/// Validates the options and applies today's defaults. Anything that is not supported throws, so a
+/// Validates the options and applies the defaults (nothing operational is exposed unless asked for). Anything that is not supported throws, so a
 /// misconfiguration never falls back to public exposure.
 OperationalExposure resolveOperationalExposure({
   DocsExposure? docs,
@@ -183,17 +169,10 @@ OperationalExposure resolveOperationalExposure({
   String? metricsPath,
   String? operationalChallenge,
 }) {
-  final warnings = <String>[];
-
   final bool registered;
   final bool ui;
   final ResolvedAccess docsAccess;
-  if (docs == null) {
-    registered = true;
-    ui = true;
-    docsAccess = const ResolvedAccess.public();
-    warnings.add(docsDefaultWarning);
-  } else if (docs._access == _Access.off) {
+  if (docs == null || docs._access == _Access.off) {
     registered = false;
     ui = false;
     docsAccess = const ResolvedAccess.public();
@@ -211,8 +190,7 @@ OperationalExposure resolveOperationalExposure({
   if (healthGuard != null) {
     details = HealthDetails.never;
   } else if (requested == null) {
-    details = HealthDetails.always;
-    warnings.add(healthDetailsDefaultWarning);
+    details = HealthDetails.never;
   } else {
     details = requested;
   }
@@ -241,7 +219,6 @@ OperationalExposure resolveOperationalExposure({
     metricsPath: path,
     metricsAccess: metricsAccess,
     challenge: operationalChallenge,
-    warnings: List.unmodifiable(warnings),
   );
 }
 

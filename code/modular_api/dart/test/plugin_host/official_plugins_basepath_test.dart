@@ -10,7 +10,9 @@ void main() {
       basePath: '/api',
       title: 'Plugin Ops',
       version: '1.0.0',
-      metricsEnabled: true,
+      docs: const DocsExposure.public(),
+      health: const HealthOptions(details: HealthDetails.always),
+      metrics: const MetricsExposure.public(),
     );
 
     final server = await api.serve(port: 0);

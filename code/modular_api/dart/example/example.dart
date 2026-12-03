@@ -36,8 +36,11 @@ Future<void> main(List<String> args) async {
     //   {'url': 'https://miapi.example.com', 'description': 'Production'},
     //   {'url': 'http://192.168.5.82:8080', 'description': 'LAN'},
     // ],
+    // Operational endpoints are not exposed by default; this example opts in.
+    docs: const DocsExposure.public(),
+    health: const HealthOptions(details: HealthDetails.always),
     // Opt-in Prometheus metrics at GET /api/v1/metrics
-    metricsEnabled: true,
+    metrics: const MetricsExposure.public(),
     // Structured JSON logging (Loki/Grafana compatible)
     logLevel: LogLevel.debug,
   );
@@ -45,7 +48,7 @@ Future<void> main(List<String> args) async {
   // Register health checks (optional — /api/v1/health works without any checks)
   api.addHealthCheck(AlwaysPassHealthCheck());
 
-  // Register custom metrics (only when metricsEnabled: true)
+  // Register custom metrics (only when metrics are enabled)
   // ignore: unused_local_variable
   final customOps = api.metrics?.createCounter(
     name: 'greetings_total',

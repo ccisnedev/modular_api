@@ -4,8 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:modular_api/modular_api.dart';
-import 'package:modular_api/src/core/operational_exposure.dart'
-    show docsDefaultWarning, healthDetailsDefaultWarning;
 import 'package:test/test.dart';
 
 /// Sends the request line byte for byte over a raw socket: no client-side normalization of `//`,
@@ -237,34 +235,40 @@ void main() {
     });
   });
 
-  group('defaults before 0.9.0', () {
-    test('keep docs public and health details, and warn about each unset option', () async {
+  group('defaults since 0.9.0', () {
+    test('expose no documentation, no metrics and a bare health status', () async {
       final s = await serveApi(() => api());
+      for (final path in [
+        '/api/docs',
+        '/api/openapi.json',
+        '/api/openapi.yaml',
+        '/api/metrics',
+      ]) {
+        final res = await rawRequest(s.server, 'GET', path);
+        expect(res.status, 404, reason: path);
+        expect(res.body, isNot(contains('openapi')), reason: path);
+        expect(res.body, isNot(contains('swagger')), reason: path);
+      }
+      final health = await rawRequest(s.server, 'GET', '/api/health');
+      expect(health.status, 200);
+      expect(health.body.trim(), '{"status":"pass"}');
+      expect(s.err, isNot(contains('#90')));
+      expect(s.out,
+          contains('docs=off health.details=never metrics=off'));
+    });
+
+    test('docs public and health.details always restore the 0.8.x behavior', () async {
+      final s = await serveApi(() => api(
+            docs: const DocsExposure.public(),
+            health: const HealthOptions(details: HealthDetails.always),
+          ));
       expect((await rawRequest(s.server, 'GET', '/api/docs')).status, 200);
       expect((await rawRequest(s.server, 'GET', '/api/openapi.json')).status, 200);
+      expect((await rawRequest(s.server, 'GET', '/api/openapi.yaml')).status, 200);
       final health = jsonDecode(
           (await rawRequest(s.server, 'GET', '/api/health')).body) as Map;
       expect(health['version'], '1.2.3');
-      expect(s.err, contains(docsDefaultWarning));
-      expect(s.err, contains(healthDetailsDefaultWarning));
-    });
-
-    test('an unset health.details warns even when health is given', () async {
-      final s = await serveApi(() => api(
-            docs: const DocsExposure.off(),
-            health: const HealthOptions(),
-          ));
-      expect(s.err, isNot(contains(docsDefaultWarning)));
-      expect(s.err, contains(healthDetailsDefaultWarning));
-    });
-
-    test('do not warn when both options are set', () async {
-      final s = await serveApi(() => api(
-            docs: const DocsExposure.off(),
-            health: const HealthOptions(details: HealthDetails.never),
-          ));
-      expect(s.err, isNot(contains(docsDefaultWarning)));
-      expect(s.err, isNot(contains(healthDetailsDefaultWarning)));
+      expect(s.err, isNot(contains('#90')));
     });
   });
 
