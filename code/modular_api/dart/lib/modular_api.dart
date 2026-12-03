@@ -162,5 +162,5 @@ export 'src/core/metrics/metric_registry.dart' show MetricsRegistrar;
 export 'src/middlewares/cors.dart' show corsMiddleware;
 
 // OpenAPI
-export 'src/openapi/openapi.dart' show OpenApi;
+export 'src/openapi/openapi.dart' show OpenApi, OpenApiFormat;
 export 'src/openapi/swagger_docs.dart' show swaggerDocsHandler;

@@ -72,7 +72,8 @@ Future<List<Plugin>> buildRuntimePlugins({
   required String basePath,
   required String title,
   required String version,
-  required int port,
+  /// Absent when exporting the spec without a server (issue #91).
+  int? port,
   required HealthService healthService,
   required OperationalExposure exposure,
   required List<String> registeredPaths,
@@ -500,6 +501,20 @@ OperationalRequest _requestForGuard(PluginRequestContext context) {
     );
   }
   return operationalRequestFrom(request);
+}
+
+/// Reads the spec the OpenAPI plugin exposed on [host], as JSON (pretty, with a
+/// trailing newline) or as the YAML the server serves (issue #91).
+String exportedOpenApiSpec(PluginHost host, OpenApiFormat format) {
+  final capability = host.resolveCapability(_openApiSpecCapabilityId);
+  if (capability == null) {
+    throw StateError('[modular_api] The OpenAPI plugin did not expose the spec.');
+  }
+  final spec = capability.value as _OpenApiCapability;
+  return switch (format) {
+    OpenApiFormat.json => '${spec.jsonSpec}\n',
+    OpenApiFormat.yaml => spec.yamlSpec,
+  };
 }
 
 class _OpenApiCapability {

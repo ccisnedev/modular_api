@@ -193,17 +193,17 @@ class ModularApi {
     return this;
   }
 
-  Future<HttpServer> serve({
-    InternetAddress? ip,
-    required int port,
-    Future<void> Function(Router root)? onBeforeServe,
+  /// Runs every plugin's `setup()` on a fresh host, the same way for [serve] and
+  /// [exportOpenApi], so the served and the exported contract cannot diverge
+  /// (issue #91). `validate()` runs only when serving: it may need the database,
+  /// and registration is frozen before it, so it cannot change the contract.
+  Future<RuntimePluginHost> _setUpPlugins({
+    int? port,
+    List<Map<String, String>>? servers,
+    required HealthService healthService,
+    required GraphqlRuntimeState graphqlRuntimeState,
+    bool validate = true,
   }) async {
-    _graphqlRuntimeState.markDisabled();
-
-    final operationalPaths = operationalRoutePaths(
-      basePath: basePath,
-      metricsPath: _exposure.metricsPath,
-    );
     final runtimePlugins = [
       ..._plugins,
       ...await buildRuntimePlugins(
@@ -211,7 +211,7 @@ class ModularApi {
         title: title,
         version: version,
         port: port,
-        healthService: _healthService,
+        healthService: healthService,
         exposure: _exposure,
         registeredPaths: apiRegistry.routes.map((route) => route.path).toList(),
         servers: servers,
@@ -222,7 +222,7 @@ class ModularApi {
         metricsPath: _exposure.metricsPath,
         excludedMetricsRoutes: _excludedMetricsRoutes,
         graphql: graphql,
-        graphqlRuntimeState: _graphqlRuntimeState,
+        graphqlRuntimeState: graphqlRuntimeState,
       ),
     ];
 
@@ -260,18 +260,80 @@ class ModularApi {
       }
 
       pluginHost.freeze();
-      final validationResults = <PluginValidationResult>[];
-      for (final plugin in orderedPlugins) {
-        if (plugin is ValidatingPlugin) {
-          final validatingPlugin = plugin as ValidatingPlugin;
-          validationResults.addAll(validatingPlugin.validate(pluginHost));
+      if (validate) {
+        final validationResults = <PluginValidationResult>[];
+        for (final plugin in orderedPlugins) {
+          if (plugin is ValidatingPlugin) {
+            final validatingPlugin = plugin as ValidatingPlugin;
+            validationResults.addAll(validatingPlugin.validate(pluginHost));
+          }
         }
+        pluginHost.assertValid(validationResults);
       }
-      pluginHost.assertValid(validationResults);
     } catch (_) {
       await pluginHost.shutdown();
       rethrow;
     }
+
+    return pluginHost;
+  }
+
+  /// Returns the complete OpenAPI document without starting the server (issue
+  /// #91): the same document `/openapi.json` (or `/openapi.yaml`) serves for this
+  /// configuration, plugin routes included. It opens no port and does not
+  /// require `docs` to be enabled, so the contract can be published as a build
+  /// artifact.
+  ///
+  /// Every plugin's `setup()` runs on a host that never listens, then the
+  /// plugins are shut down. `validate()` does not run, so no database is needed.
+  /// [servers] overrides the constructor's `servers`; when neither is set the
+  /// document has no `servers` entry. [format] is [OpenApiFormat.json] (pretty,
+  /// with a trailing newline) or [OpenApiFormat.yaml].
+  ///
+  /// ```dart
+  /// File('openapi.json').writeAsStringSync(await api.exportOpenApi());
+  /// File('openapi.yaml')
+  ///     .writeAsStringSync(await api.exportOpenApi(format: OpenApiFormat.yaml));
+  /// ```
+  Future<String> exportOpenApi({
+    OpenApiFormat format = OpenApiFormat.json,
+    List<Map<String, String>>? servers,
+  }) async {
+    // A separate health service and runtime state: plugin setup registers
+    // checks, and exporting must not change what the served /health evaluates.
+    final pluginHost = await _setUpPlugins(
+      servers: servers ?? this.servers,
+      healthService: HealthService(
+        version: version,
+        releaseId: _healthService.releaseId,
+      ),
+      graphqlRuntimeState: GraphqlRuntimeState.disabled(),
+      validate: false,
+    );
+    try {
+      return exportedOpenApiSpec(pluginHost, format);
+    } finally {
+      await pluginHost.shutdown();
+    }
+  }
+
+  Future<HttpServer> serve({
+    InternetAddress? ip,
+    required int port,
+    Future<void> Function(Router root)? onBeforeServe,
+  }) async {
+    _graphqlRuntimeState.markDisabled();
+
+    final operationalPaths = operationalRoutePaths(
+      basePath: basePath,
+      metricsPath: _exposure.metricsPath,
+    );
+    final pluginHost = await _setUpPlugins(
+      port: port,
+      servers: servers,
+      healthService: _healthService,
+      graphqlRuntimeState: _graphqlRuntimeState,
+    );
 
     pluginHost.applyRoutes(_root);
 
