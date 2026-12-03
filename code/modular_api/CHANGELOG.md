@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.9.0](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.5...modular_api-v0.9.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **dart:** /docs, /openapi.json and /openapi.yaml are not registered unless docs is set, and /health returns only {"status": ...} unless health.details is set. Restore the 0.8.x behavior with docs: const DocsExposure.public() and health: const HealthOptions(details: HealthDetails.always). docsDefaultWarning and healthDetailsDefaultWarning are removed.
+* **py:** /docs, /openapi.json and /openapi.yaml are not registered unless docs is set, and /health returns only {"status": ...} unless health.details is set. Restore the 0.8.x behavior with docs=DocsExposure() and health=HealthOptions(details="always"). DOCS_DEFAULT_WARNING and HEALTH_DETAILS_DEFAULT_WARNING are no longer exported.
+* **ts:** /docs, /openapi.json and /openapi.yaml are not registered unless docs is set, and /health returns only {"status": ...} unless health.details is set. Restore the 0.8.x behavior with docs: { access: 'public' } and health: { details: 'always' }.
+
+### Features
+
+* **dart:** operational endpoints are not exposed by default ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#107](https://github.com/ccisnedev/modular_api/issues/107)) ([e95ea7e](https://github.com/ccisnedev/modular_api/commit/e95ea7ede6d88a404d3db958a66b3bd804a1d304))
+* **py:** operational endpoints are not exposed by default ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#106](https://github.com/ccisnedev/modular_api/issues/106)) ([131f11f](https://github.com/ccisnedev/modular_api/commit/131f11f6f47221ebfd135d90e494fa7dacb0d51b))
+* **ts:** operational endpoints are not exposed by default ([#90](https://github.com/ccisnedev/modular_api/issues/90)) ([#103](https://github.com/ccisnedev/modular_api/issues/103)) ([4872a69](https://github.com/ccisnedev/modular_api/commit/4872a695e748f9716c3d1e06b49f351bba2e6c8c))
+
 ## [0.8.5](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.4...modular_api-v0.8.5) (2026-12-03)
 
 
