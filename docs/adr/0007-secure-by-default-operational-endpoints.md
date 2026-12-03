@@ -4,8 +4,9 @@ Date: 2026-12-02
 
 ## Status
 
-Accepted. Phase A (off/public with today's defaults) shipped in 0.8.4; phase B (protected access,
-decisions 8 to 11) ships in 0.8.x; the defaults switch in 0.9.0. Tracked in issue
+Accepted. Phase A (off/public with the old defaults) shipped in 0.8.4; phase B (protected access,
+decisions 8 to 11) shipped in 0.8.5; the defaults switch in 0.9.0
+([migration guide](../migration/0.8-to-0.9.md)). Tracked in issue
 [#90](https://github.com/ccisnedev/modular_api/issues/90).
 
 ## Context

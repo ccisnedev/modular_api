@@ -42,7 +42,7 @@ export type DocsOption = false | DocsExposure;
 export type HealthDetails = 'never' | 'always' | ProtectedAccess;
 
 export interface HealthOptions {
-  /** Default today: 'always' with a deprecation warning. From 0.9.0: 'never'. */
+  /** Default: 'never'. */
   details?: HealthDetails;
 }
 
@@ -64,8 +64,6 @@ export interface OperationalExposure {
   readonly metrics: false | { readonly path: string; readonly access: ResolvedAccess };
   /** Default `WWW-Authenticate` challenge for a guard that answers `unauthenticated` without one. */
   readonly challenge?: string;
-  /** Warnings to log at startup because an option was left unset. */
-  readonly warnings: readonly string[];
 }
 
 export interface OperationalExposureInput {
@@ -77,29 +75,16 @@ export interface OperationalExposureInput {
   operationalChallenge?: unknown;
 }
 
-export const DOCS_DEFAULT_WARNING =
-  '[modular_api] `docs` is not set, so /docs, /openapi.json and /openapi.yaml are public. ' +
-  'From 0.9.0 the default is `docs: false`. Set `docs` explicitly to keep the current behavior (issue #90).';
-
-export const HEALTH_DETAILS_DEFAULT_WARNING =
-  '[modular_api] `health.details` is not set, so /health returns the version, the release id and every check ' +
-  "with its output. From 0.9.0 the default is 'never'. Set `health.details` explicitly to keep the current " +
-  'behavior (issue #90).';
-
 const DEFAULT_METRICS_PATH = '/metrics';
 
 /**
- * Validates the options and applies today's defaults. Anything that is not a supported value throws,
- * so a typo or an option from a later release never falls back to public exposure.
+ * Validates the options and applies the defaults: nothing operational is exposed unless asked for
+ * (`docs: false`, `health.details: 'never'`, metrics off). Anything that is not a supported value
+ * throws, so a typo or an option from a later release never falls back to public exposure.
  */
 export function resolveOperationalExposure(input: OperationalExposureInput): OperationalExposure {
-  const warnings: string[] = [];
-
   let docs: OperationalExposure['docs'];
-  if (input.docs === undefined) {
-    docs = { ui: true, access: { access: 'public' } };
-    warnings.push(DOCS_DEFAULT_WARNING);
-  } else if (input.docs === false) {
+  if (input.docs === undefined || input.docs === false) {
     docs = false;
   } else {
     const value = input.docs;
@@ -122,8 +107,7 @@ export function resolveOperationalExposure(input: OperationalExposureInput): Ope
   const details = input.health?.details;
   let healthDetails: OperationalExposure['healthDetails'];
   if (details === undefined) {
-    healthDetails = 'always';
-    warnings.push(HEALTH_DETAILS_DEFAULT_WARNING);
+    healthDetails = 'never';
   } else if (details === 'never' || details === 'always') {
     healthDetails = details;
   } else {
@@ -150,7 +134,7 @@ export function resolveOperationalExposure(input: OperationalExposureInput): Ope
     challenge = input.operationalChallenge;
   }
 
-  return { docs, healthDetails, metrics, challenge, warnings };
+  return { docs, healthDetails, metrics, challenge };
 }
 
 /** One line for the startup log, e.g. `docs=protected health.details=never metrics=off`. */
