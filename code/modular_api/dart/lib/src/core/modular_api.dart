@@ -7,6 +7,7 @@ import 'package:modular_api/src/core/metrics/metric_registry.dart';
 import 'package:dartastic_opentelemetry_api/dartastic_opentelemetry_api.dart'
     show OTelAPI;
 import 'package:modular_api/src/core/official_plugins.dart';
+import 'package:modular_api/src/core/operational_exposure.dart';
 import 'package:modular_api/src/core/resolved_route.dart';
 import 'package:modular_api/src/core/tracing/tracing_middleware.dart';
 import 'package:modular_api/src/core/usecase/usecase_http_handler.dart';
@@ -28,6 +29,9 @@ class ModularApi {
   final String version;
   final HealthService _healthService;
   final GraphqlOptions? graphql;
+
+  /// Docs and health exposure, resolved in the constructor (issue #90).
+  final OperationalExposure _exposure;
   final GraphqlRuntimeState _graphqlRuntimeState = GraphqlRuntimeState.disabled();
 
   // ── Logger ──
@@ -80,6 +84,15 @@ class ModularApi {
   /// fully buffered. A use case can override it with its own `jsonBodyLimit`
   /// in [ModuleBuilder.usecase]. A negative value throws [ArgumentError] when a
   /// use case is registered.
+  /// [docs] — Exposure of `/docs`, `/openapi.json` and `/openapi.yaml` (issue
+  /// #90, ADR-0007). [DocsExposure.off] does not register them;
+  /// `DocsExposure.public(ui: false)` serves the spec without Swagger UI.
+  /// `null` (the default today) means public with a deprecation warning at
+  /// startup; from 0.9.0 the default is [DocsExposure.off].
+  /// [health] — Health endpoint options. `/health` is always registered and
+  /// public; `HealthDetails.never` returns only `{"status": ...}` with the same
+  /// 200/503 codes. An unset `details` means [HealthDetails.always] with a
+  /// deprecation warning at startup; from 0.9.0 the default is `never`.
   ModularApi({
     this.basePath = '/api',
     this.title = 'Modular API',
@@ -93,7 +106,10 @@ class ModularApi {
     this.logLevel = LogLevel.info,
     this.tracing,
     this.jsonBodyLimit,
-  })  : _healthService = HealthService(
+    DocsExposure? docs,
+    HealthOptions? health,
+  })  : _exposure = resolveOperationalExposure(docs, health),
+        _healthService = HealthService(
           version: version,
           releaseId: releaseId,
         ),
@@ -173,6 +189,7 @@ class ModularApi {
         version: version,
         port: port,
         healthService: _healthService,
+        exposure: _exposure,
         registeredPaths: apiRegistry.routes.map((route) => route.path).toList(),
         servers: servers,
         metricRegistry: _metricRegistry,
@@ -350,10 +367,20 @@ class ModularApi {
     });
 
     /// Print info
-    stdout.writeln('Docs on http://localhost:${managedServer.port}${operationalPaths.docsPath}');
+    // The effective exposure, so a misconfiguration shows at deploy time (issue #90).
+    // URLs are printed only for endpoints that are registered.
+    for (final warning in _exposure.warnings) {
+      stderr.writeln(warning);
+    }
+    stdout.writeln('Operational endpoints: ${_exposure.describe(metricsEnabled: metricsEnabled)}');
     stdout.writeln('Health on http://localhost:${managedServer.port}${operationalPaths.healthPath}');
-    stdout.writeln('OpenAPI JSON on http://localhost:${managedServer.port}${operationalPaths.openApiJsonPath}');
-    stdout.writeln('OpenAPI YAML on http://localhost:${managedServer.port}${operationalPaths.openApiYamlPath}');
+    if (_exposure.docsRegistered) {
+      if (_exposure.docsUi) {
+        stdout.writeln('Docs on http://localhost:${managedServer.port}${operationalPaths.docsPath}');
+      }
+      stdout.writeln('OpenAPI JSON on http://localhost:${managedServer.port}${operationalPaths.openApiJsonPath}');
+      stdout.writeln('OpenAPI YAML on http://localhost:${managedServer.port}${operationalPaths.openApiYamlPath}');
+    }
     if (operationalPaths.metricsPath != null) {
       stdout.writeln('Metrics on http://localhost:${managedServer.port}${operationalPaths.metricsPath}');
     }
