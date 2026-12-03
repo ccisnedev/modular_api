@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.1](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.0...modular_api-v0.9.1) (2026-12-03)
+
+
+### Features
+
+* **dart:** export the OpenAPI document without starting the server ([#91](https://github.com/ccisnedev/modular_api/issues/91)) ([#111](https://github.com/ccisnedev/modular_api/issues/111)) ([f5a9907](https://github.com/ccisnedev/modular_api/commit/f5a9907d337fde81905e724941a4de208281065e))
+* **py:** export the OpenAPI document without starting the server ([#91](https://github.com/ccisnedev/modular_api/issues/91)) ([#110](https://github.com/ccisnedev/modular_api/issues/110)) ([c985a55](https://github.com/ccisnedev/modular_api/commit/c985a559c1e08aa74771f8b6e10933eaae528a00))
+* **ts:** export the OpenAPI document without starting the server ([#91](https://github.com/ccisnedev/modular_api/issues/91)) ([#108](https://github.com/ccisnedev/modular_api/issues/108)) ([f72aae0](https://github.com/ccisnedev/modular_api/commit/f72aae0d2b81e54eb575b3fcaac8ec6835fb6fcb))
+
 ## [0.9.0](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.8.5...modular_api-v0.9.0) (2026-12-03)
 
 
