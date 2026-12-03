@@ -11,7 +11,12 @@ export 'package:shelf/shelf.dart' show Middleware, Handler, Request, Response;
 // Core
 export 'src/core/modular_api.dart' show ModularApi, ModuleBuilder;
 export 'src/core/operational_exposure.dart'
-    show DocsExposure, HealthOptions, HealthDetails, MetricsExposure;
+    show
+        DocsExposure,
+        HealthOptions,
+        HealthDetails,
+        ManagementListener,
+        MetricsExposure;
 export 'src/core/operational_guard.dart'
     show
         GuardResult,

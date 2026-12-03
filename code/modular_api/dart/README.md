@@ -66,6 +66,11 @@ final api = ModularApi(
 - Since 0.9.2, `HealthOptions(probes: true)` adds `/health/live` (never runs the checks, so a
   dependency outage does not restart every replica) and `/health/ready` (runs them, 200/503).
   See [Liveness and readiness probes](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#liveness-and-readiness-probes-since-092).
+- Since 0.9.3, `management: ManagementListener(port: ..., host: '127.0.0.1', docs: true)` serves
+  `/metrics`, the detail of `/health` and the docs from a second listener (`api.managementServer`);
+  the main listener keeps a status-only `/health`. A separate port is not a security control by
+  itself: restrict it with network controls. See
+  [Management listener](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#management-listener-since-093).
 - Since 0.9.0 the defaults are `DocsExposure.off()` and `HealthDetails.never`.
   See the [migration guide](https://github.com/ccisnedev/modular_api/blob/main/docs/migration/0.8-to-0.9.md).
 - Since 0.8.5, `DocsExposure.protected`, `HealthOptions.protected` and
