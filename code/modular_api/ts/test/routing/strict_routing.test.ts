@@ -22,6 +22,8 @@ import {
   type PluginHost,
 } from '../../src';
 
+const EXPLICIT_EXPOSURE: ModularApiOptions = { docs: { access: 'public' }, health: { details: 'always' } };
+
 const executions = vi.fn();
 
 class PayInput extends Input {
@@ -101,7 +103,8 @@ function guardPlugin(slot: 'preRouting' | 'preHandler'): Plugin {
 }
 
 async function serve(options: ModularApiOptions = {}, guard: GuardSlot = 'use'): Promise<Server> {
-  const api = new ModularApi({ basePath: '/api/v1', logLevel: LogLevel.emergency, ...options });
+  // Exposure set explicitly, so the warnings these tests count are only the ones under test (#90).
+  const api = new ModularApi({ basePath: '/api/v1', logLevel: LogLevel.emergency, ...EXPLICIT_EXPOSURE, ...options });
   if (guard === 'use') api.use(requireToken);
   else api.plugin(guardPlugin(guard));
   api.module('payments', (m) => {

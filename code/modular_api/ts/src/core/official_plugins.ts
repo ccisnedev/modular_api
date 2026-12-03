@@ -8,6 +8,7 @@ import { metricsMiddleware } from './metrics/metrics_middleware';
 import type { MetricRegistry } from './metrics/metric_registry';
 import { apiRegistry } from './registry';
 import type { CapabilityHandle, Plugin, PluginHost, PluginManifest, RegisteredPluginRouteView } from './plugin';
+import type { HealthDetails, OperationalExposure } from './operational_exposure';
 
 const OPENAPI_SPEC_CAPABILITY_ID = 'modular_api.openapi.spec';
 const OFFICIAL_PLUGIN_HOST_RANGE = '>=0.1.0 <0.2.0';
@@ -27,6 +28,8 @@ interface BuildRuntimePluginsOptions {
   port: number;
   servers?: Array<{ url: string; description?: string }>;
   healthService: HealthService;
+  /** Docs and health exposure (issue #90). */
+  exposure: Pick<OperationalExposure, 'docs' | 'healthDetails'>;
   graphql?: GraphqlOptions;
   metrics?: {
     path: string;
@@ -79,7 +82,7 @@ export function mergePluginRoutesIntoSpec(
 
 export function buildRuntimePlugins(options: BuildRuntimePluginsOptions): Plugin[] {
   const plugins: Plugin[] = [
-    new HealthRuntimePlugin(options.healthService),
+    new HealthRuntimePlugin(options.healthService, options.exposure.healthDetails),
     new GraphqlRuntimePlugin(options.graphql, options.healthService),
   ];
 
@@ -94,9 +97,13 @@ export function buildRuntimePlugins(options: BuildRuntimePluginsOptions): Plugin
       version: options.version,
       port: options.port,
       servers: options.servers,
+      serveRoutes: options.exposure.docs !== false,
     }),
-    new DocsRuntimePlugin(),
   );
+
+  if (options.exposure.docs !== false && options.exposure.docs.ui) {
+    plugins.push(new DocsRuntimePlugin());
+  }
 
   return plugins;
 }
@@ -109,7 +116,10 @@ class HealthRuntimePlugin implements Plugin {
     hostApiVersion: OFFICIAL_PLUGIN_HOST_RANGE,
   };
 
-  constructor(private readonly healthService: HealthService) {}
+  constructor(
+    private readonly healthService: HealthService,
+    private readonly details: HealthDetails,
+  ) {}
 
   setup(host: PluginHost): void {
     host.registerRoute({
@@ -122,7 +132,9 @@ class HealthRuntimePlugin implements Plugin {
         return {
           status: health.httpStatusCode,
           contentType: 'application/health+json; charset=utf-8',
-          body: health.toJson(),
+          // `status` is the only required field of the format (draft-inadarei-api-health-check);
+          // version, release id and check output stay private unless details are exposed (#90).
+          body: this.details === 'always' ? health.toJson() : { status: health.status },
         };
       },
     });
@@ -205,6 +217,8 @@ class OpenApiRuntimePlugin implements Plugin {
       version: string;
       port: number;
       servers?: Array<{ url: string; description?: string }>;
+      /** `false` with `docs: false`: the spec is still built for other plugins, but not served. */
+      serveRoutes: boolean;
     },
   ) {}
 
@@ -224,6 +238,10 @@ class OpenApiRuntimePlugin implements Plugin {
       version: '1.0.0',
       value: { spec, yaml, specUrl },
     });
+
+    if (!this.options.serveRoutes) {
+      return;
+    }
 
     host.registerRoute({
       id: 'openapi.json.endpoint',
