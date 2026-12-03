@@ -87,6 +87,30 @@ final api = ModularApi(
 
 See [Exposure](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#exposure).
 
+### Export the OpenAPI document (since 0.9.1)
+
+`exportOpenApi()` returns the same document `/openapi.json` serves, plugin routes included,
+without starting the server and without enabling `docs`. Use it to publish the contract as a
+build artifact:
+
+```dart
+// tool/export_openapi.dart — builds the same ModularApi as the server, without serve()
+import 'dart:io';
+import 'package:modular_api/modular_api.dart';
+import '../lib/api.dart';
+
+Future<void> main() async {
+  final api = buildApi();
+  File('openapi.json').writeAsStringSync(await api.exportOpenApi());
+  File('openapi.yaml')
+      .writeAsStringSync(await api.exportOpenApi(format: OpenApiFormat.yaml));
+}
+```
+
+- Plugin `setup()` and `shutdown()` run; `validate()` does not, so no database is needed.
+- `servers` comes from the option or the constructor. With neither, the document has no
+  `servers` entry (the served one defaults to `http://localhost:<port>`).
+
 ---
 
 ## Features
