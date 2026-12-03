@@ -23,7 +23,6 @@ Usage::
 from __future__ import annotations
 
 import inspect
-import warnings
 from contextlib import asynccontextmanager
 from typing import Any, Callable, Literal
 
@@ -113,8 +112,7 @@ class ModularApi:
         ``docs=False`` does not register ``/docs``, ``/openapi.json`` or ``/openapi.yaml``;
         ``DocsExposure(ui=False)`` serves the spec without Swagger UI. ``HealthOptions(details="never")``
         makes ``/health`` return only ``{"status": ...}`` with the same 200/503 codes. ``None`` (unset)
-        keeps today's behavior (docs public, health details ``"always"``) and emits a warning at build
-        time; from 0.9.0 the defaults are ``docs=False`` and ``details="never"``. Any other value
+        means the defaults, since 0.9.0: ``docs=False`` and ``details="never"``. Any other value
         raises ``ValueError`` here, so an invalid exposure never falls back to public.
 
         Protected access (issue #90 phase B): ``DocsExposure(access="protected", authorize=guard)``,
@@ -228,15 +226,12 @@ class ModularApi:
         """Assemble and return the Starlette ASGI application.
 
         Auto-mounts /health, the metrics endpoint when enabled, and /docs, /openapi.json and
-        /openapi.yaml unless ``docs=False`` (Swagger UI unless ``DocsExposure(ui=False)``).
+        /openapi.yaml only when ``docs`` is set (Swagger UI unless ``DocsExposure(ui=False)``).
         """
         operational_paths = operational_route_paths(
             self._base_path,
             self._metrics_path if self._metrics_enabled else None,
         )
-        # In build(), not serve(): both paths (serve() and a hand-run ASGI server) get the warning.
-        for message in self._exposure.warnings:
-            warnings.warn(message, FutureWarning, stacklevel=2)
         runtime_plugins = [
             *self._plugins,
             *build_runtime_plugins(

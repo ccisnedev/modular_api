@@ -11,12 +11,13 @@ import re
 import pytest
 from starlette.testclient import TestClient
 
-from modular_api import ModularApi
+from modular_api import DocsExposure, ModularApi
 
 
 @pytest.mark.parametrize("version", ["2.0.0", "9.9.9"])
 def test_openapi_documents_carry_the_configured_version(version: str) -> None:
-    client = TestClient(ModularApi(base_path="/api", title="Versioned", version=version).build())
+    api = ModularApi(base_path="/api", title="Versioned", version=version, docs=DocsExposure())
+    client = TestClient(api.build())
 
     spec = client.get("/api/openapi.json")
     assert spec.status_code == 200

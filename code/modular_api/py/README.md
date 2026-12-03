@@ -34,18 +34,20 @@ curl -X POST http://localhost:8080/api/greetings/hello \
 { "message": "Hello, World!" }
 ```
 
-**Docs** → `http://localhost:8080/api/docs` *(unless `docs=False`)*
+**Docs** → `http://localhost:8080/api/docs` *(when `docs` is enabled)*
 **Health** → `http://localhost:8080/api/health`
-**OpenAPI JSON** → `http://localhost:8080/api/openapi.json` *(also /api/openapi.yaml; unless `docs=False`)*
+**OpenAPI JSON** → `http://localhost:8080/api/openapi.json` *(also /api/openapi.yaml; when `docs` is enabled)*
 **Metrics** → `http://localhost:8080/api/metrics` *(opt-in)*
 
 See `example/example.py` for the full implementation including Input, Output, UseCase with `validate()`, and the builder.
 
 ---
 
-### Operational endpoint exposure (since 0.8.4)
+### Operational endpoint exposure
 
-Decide explicitly whether the API serves its documentation and the detail of `/health`
+Since 0.9.0 the defaults are `docs=False` and `details="never"`: nothing is exposed unless you ask for it.
+See the [migration guide](https://github.com/ccisnedev/modular_api/blob/main/docs/migration/0.8-to-0.9.md).
+Decide whether the API serves its documentation and the detail of `/health`
 (issue #90, [ADR-0007](https://github.com/ccisnedev/modular_api/blob/main/docs/adr/0007-secure-by-default-operational-endpoints.md)):
 
 ```python
@@ -63,8 +65,8 @@ api = ModularApi(
 - `HealthOptions(details="never")` keeps `/health` public for probes but hides the version,
   the release id and every check's output. `"always"` returns the full document.
 - Invalid values (for example `docs=True` or a dict) raise `ValueError` at construction.
-- Until 0.9.0, leaving either option unset keeps today's behavior and emits a `FutureWarning`
-  on `build()`. **From 0.9.0 the defaults are `docs=False` and `details="never"`.**
+- Leaving either option unset means the defaults above (`docs=False`, `details="never"`).
+  To restore the 0.8.x behavior, set `docs=DocsExposure()` and `health=HealthOptions(details="always")`.
 - `serve()` prints the effective exposure, e.g.
   `Operational endpoints: docs=off health.details=never metrics=off`, and URLs only for the
   endpoints that are registered.

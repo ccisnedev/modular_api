@@ -7,6 +7,7 @@ import re
 from starlette.testclient import TestClient
 
 from modular_api import (
+    DocsExposure,
     HOST_API_VERSION,
     ModularApi,
     Plugin,
@@ -86,7 +87,7 @@ class ObserverPlugin(Plugin):
 
 
 def test_documents_plugin_routes_that_declare_an_openapi_operation() -> None:
-    api = ModularApi(base_path="/api", title="ADR3", version="1.0.0")
+    api = ModularApi(base_path="/api", title="ADR3", version="1.0.0", docs=DocsExposure())
     api.plugin(BinaryPlugin())
 
     client = TestClient(api.build())
@@ -100,7 +101,7 @@ def test_documents_plugin_routes_that_declare_an_openapi_operation() -> None:
 
 
 def test_does_not_document_routes_without_openapi_nor_operational_routes() -> None:
-    api = ModularApi(base_path="/api", title="ADR3", version="1.0.0")
+    api = ModularApi(base_path="/api", title="ADR3", version="1.0.0", docs=DocsExposure())
     api.plugin(BinaryPlugin())
 
     client = TestClient(api.build())
