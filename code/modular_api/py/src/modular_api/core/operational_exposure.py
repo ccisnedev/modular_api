@@ -51,6 +51,10 @@ class HealthOptions:
     """
 
     details: HealthDetails | None = None
+    #: Registers ``/health/live`` and ``/health/ready`` for orchestrator probes (issue #92). Liveness never
+    #: runs the registered checks; readiness runs them like ``/health``. Both are public and follow
+    #: ``details``. Default: ``False``.
+    probes: bool = False
 
 
 @dataclass(frozen=True)
@@ -83,6 +87,8 @@ class OperationalExposure:
     #: ``None`` when the documentation routes are not registered.
     docs: ResolvedDocs | None
     health_details: HealthDetails
+    #: Whether ``/health/live`` and ``/health/ready`` are registered.
+    health_probes: bool
     #: ``None`` when ``/metrics`` is not registered.
     metrics: ResolvedMetrics | None
     #: Default ``WWW-Authenticate`` challenge for a guard that answers ``unauthenticated`` without one.
@@ -118,7 +124,7 @@ def resolve_operational_exposure(
     if health is not None and type(health) is not HealthOptions:
         raise ValueError(
             f"[modular_api] Invalid `health` option: {_describe(health)}. "
-            "Use HealthOptions(details='never' | 'always' | ProtectedAccess(authorize=guard))."
+            "Use HealthOptions(details='never' | 'always' | ProtectedAccess(authorize=guard), probes=True | False)."
         )
     details: object = None if health is None else health.details
     health_details: HealthDetails
@@ -134,6 +140,10 @@ def resolve_operational_exposure(
             "Use 'never', 'always' or ProtectedAccess(authorize=guard)."
         )
 
+    probes: object = False if health is None else health.probes
+    if type(probes) is not bool:
+        raise ValueError(f"[modular_api] Invalid `health.probes` option: {_describe(probes)}. Use True or False.")
+
     resolved_metrics = _resolve_metrics(metrics, metrics_enabled, metrics_path)
 
     challenge: str | None = None
@@ -148,6 +158,7 @@ def resolve_operational_exposure(
     return OperationalExposure(
         docs=resolved_docs,
         health_details=health_details,
+        health_probes=probes,
         metrics=resolved_metrics,
         challenge=challenge,
     )

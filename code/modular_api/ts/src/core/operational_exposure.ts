@@ -44,6 +44,12 @@ export type HealthDetails = 'never' | 'always' | ProtectedAccess;
 export interface HealthOptions {
   /** Default: 'never'. */
   details?: HealthDetails;
+  /**
+   * Registers `/health/live` and `/health/ready` for orchestrator probes (issue #92). Liveness never
+   * runs the registered checks; readiness runs them like `/health`. Both are public and follow
+   * `details`. Default: false.
+   */
+  probes?: boolean;
 }
 
 /** Exposure of the Prometheus endpoint. `path` is relative to `basePath`. Default path: '/metrics' */
@@ -60,6 +66,8 @@ export interface OperationalExposure {
   /** `false` when the documentation routes are not registered. */
   readonly docs: false | { readonly ui: boolean; readonly access: ResolvedAccess };
   readonly healthDetails: 'never' | 'always' | { readonly access: 'protected'; readonly authorize: OperationalGuard };
+  /** Whether `/health/live` and `/health/ready` are registered. */
+  readonly healthProbes: boolean;
   /** `false` when `/metrics` is not registered. */
   readonly metrics: false | { readonly path: string; readonly access: ResolvedAccess };
   /** Default `WWW-Authenticate` challenge for a guard that answers `unauthenticated` without one. */
@@ -101,7 +109,7 @@ export function resolveOperationalExposure(input: OperationalExposureInput): Ope
   if (input.health !== undefined && !isRecord(input.health)) {
     throw new Error(
       `[modular_api] Invalid \`health\` option: ${describe(input.health)}. ` +
-        "Use { details: 'never' | 'always' | { access: 'protected', authorize } }.",
+        "Use { details: 'never' | 'always' | { access: 'protected', authorize }, probes?: boolean }.",
     );
   }
   const details = input.health?.details;
@@ -121,6 +129,12 @@ export function resolveOperationalExposure(input: OperationalExposureInput): Ope
     healthDetails = access;
   }
 
+  const probes = input.health?.probes;
+  if (probes !== undefined && typeof probes !== 'boolean') {
+    throw new Error(`[modular_api] Invalid \`health.probes\` option: ${describe(probes)}. Use true or false.`);
+  }
+  const healthProbes = probes ?? false;
+
   const metrics = resolveMetrics(input);
 
   let challenge: string | undefined;
@@ -134,7 +148,7 @@ export function resolveOperationalExposure(input: OperationalExposureInput): Ope
     challenge = input.operationalChallenge;
   }
 
-  return { docs, healthDetails, metrics, challenge };
+  return { docs, healthDetails, healthProbes, metrics, challenge };
 }
 
 /** One line for the startup log, e.g. `docs=protected health.details=never metrics=off`. */
