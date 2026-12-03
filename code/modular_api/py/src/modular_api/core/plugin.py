@@ -109,6 +109,9 @@ class PluginRequestContext:
     body: Any
     path_params: dict[str, str]
     capabilities: Callable[[], dict[str, CapabilityHandle]]
+    # Internal: the Starlette request behind this context. Only the official operational plugins read
+    # it, through `native_request_of`, to build the guard's OperationalRequest (issue #90).
+    _native_request: Request | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -473,6 +476,11 @@ class RuntimePluginHost(PluginHost):
             raise PluginHostError("PLUGIN_VALIDATION_FAILED", "Plugin host registration is frozen")
 
 
+def native_request_of(context: PluginRequestContext) -> Request | None:
+    """Internal, not exported from the package: the Starlette request behind a plugin context."""
+    return context._native_request  # pyright: ignore[reportPrivateUsage]
+
+
 def _build_plugin_route_handler(
     route: PluginRoute,
     capabilities: dict[str, CapabilityHandle],
@@ -497,6 +505,7 @@ def _build_plugin_route_handler(
                 body=body,
                 path_params={key: str(value) for key, value in request.path_params.items()},
                 capabilities=lambda: dict(capabilities),
+                _native_request=request,
             )
         )
         if inspect.isawaitable(result):

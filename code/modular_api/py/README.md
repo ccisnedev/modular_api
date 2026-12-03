@@ -69,6 +69,23 @@ api = ModularApi(
   `Operational endpoints: docs=off health.details=never metrics=off`, and URLs only for the
   endpoints that are registered.
 
+#### Protected access
+
+`DocsExposure(access="protected", authorize=guard)`, `HealthOptions(details=ProtectedAccess(authorize=guard))`
+and `MetricsExposure(access="protected", authorize=guard)` run a guard on every request. The guard
+(sync or async) receives an `OperationalRequest` (`method`, `path`, `headers`, `remote_address`) and
+returns `GuardResult.allow()`, `.unauthenticated(challenge)` (401), `.forbidden()` (403) or
+`.not_found()` (the same 404 as an unregistered path). A guard that raises or returns anything else
+makes the request fail with 500 and serves no content. `/health` never answers 401/403/404: without
+`allow` it returns only `{"status": ...}`. Set `operational_challenge` to give a default
+`WWW-Authenticate` for guards that answer `unauthenticated()` without one; a 401 is never sent
+without it. `metrics_enabled` and `metrics_path` are deprecated aliases for public metrics.
+
+`remote_address` is the direct TCP peer, never read from `X-Forwarded-For`. `serve()` runs uvicorn
+with `proxy_headers=False` for this reason. **If you run `build()` under your own server, disable
+proxy header handling there too** (for example `uvicorn --no-proxy-headers`), or a client could
+choose the address the guard sees.
+
 See [Exposure](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#exposure).
 
 ---

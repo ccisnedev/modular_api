@@ -47,6 +47,7 @@ from modular_api.core.module_builder import ModuleBuilder
 from modular_api.core.operational_exposure import (
     DocsExposure,
     HealthOptions,
+    MetricsExposure,
     OperationalExposure,
     describe_operational_exposure,
     resolve_operational_exposure,
@@ -68,6 +69,12 @@ from modular_api.core.resolved_route import ResolvedRoute, route_resolver_middle
 from modular_api.graphql.runtime import GraphqlOptions
 
 
+#: What ``serve()`` passes to ``uvicorn.run`` besides the app, host and port. ``proxy_headers=False``
+#: keeps ``OperationalRequest.remote_address`` the direct peer: uvicorn would otherwise replace it with
+#: the first ``X-Forwarded-For`` entry sent by a trusted client (loopback by default).
+SERVE_UVICORN_OPTIONS: dict[str, Any] = {"proxy_headers": False}
+
+
 class ModularApi:
     """Assembles modules, middleware, health, metrics, and docs into a Starlette app.
 
@@ -83,14 +90,16 @@ class ModularApi:
         version: str = "0.0.0",
         release_id: str | None = None,
         servers: list[dict[str, str]] | None = None,
-        metrics_enabled: bool = False,
-        metrics_path: str = "/metrics",
+        metrics_enabled: bool | None = None,
+        metrics_path: str | None = None,
         log_level: LogLevel = LogLevel.info,
         graphql: GraphqlOptions | None = None,
         tracing: TracingOptions | None = None,
         json_body_limit: int | str | None = None,
         docs: Literal[False] | DocsExposure | None = None,
         health: HealthOptions | None = None,
+        metrics: Literal[False] | MetricsExposure | None = None,
+        operational_challenge: str | None = None,
     ) -> None:
         """Create the application.
 
@@ -107,9 +116,25 @@ class ModularApi:
         keeps today's behavior (docs public, health details ``"always"``) and emits a warning at build
         time; from 0.9.0 the defaults are ``docs=False`` and ``details="never"``. Any other value
         raises ``ValueError`` here, so an invalid exposure never falls back to public.
+
+        Protected access (issue #90 phase B): ``DocsExposure(access="protected", authorize=guard)``,
+        ``HealthOptions(details=ProtectedAccess(authorize=guard))`` and
+        ``MetricsExposure(access="protected", authorize=guard)`` run the guard on every request. The guard
+        receives an ``OperationalRequest`` and returns a ``GuardResult`` (sync or async). ``metrics`` is
+        ``False`` (the default), or a ``MetricsExposure`` with an optional ``path``; the old
+        ``metrics_enabled`` and ``metrics_path`` are deprecated aliases for public metrics and cannot be
+        combined with ``metrics``. ``operational_challenge`` is the default ``WWW-Authenticate`` challenge
+        for a guard that answers ``GuardResult.unauthenticated()`` without one.
+
+        ``OperationalRequest.remote_address`` is the address the ASGI server reports for the socket.
+        ``serve()`` runs uvicorn with ``proxy_headers=False`` so it is the direct peer; an application
+        that runs ``build()`` under its own server must disable proxy header handling too (for example
+        ``uvicorn --no-proxy-headers``), or a client could spoof it with ``X-Forwarded-For``.
         """
         # Validated first: an invalid exposure must stop the API before anything else is built.
-        self._exposure: OperationalExposure = resolve_operational_exposure(docs, health)
+        self._exposure: OperationalExposure = resolve_operational_exposure(
+            docs, health, metrics, metrics_enabled, metrics_path, operational_challenge
+        )
         # Validated now, so a bad value fails at construction, not on the first request.
         if json_body_limit is not None:
             parse_body_limit(json_body_limit)
@@ -119,8 +144,8 @@ class ModularApi:
         self._version = version
         self._release_id = release_id or f"{version}-debug"
         self._servers = servers
-        self._metrics_enabled = metrics_enabled
-        self._metrics_path = metrics_path
+        self._metrics_enabled = self._exposure.metrics is not None
+        self._metrics_path = self._exposure.metrics.path if self._exposure.metrics is not None else "/metrics"
         self._log_level = log_level
         self._graphql = graphql
         # Distributed tracing options, or None when tracing is off (ADR-0005).
@@ -138,7 +163,7 @@ class ModularApi:
         self._http_requests_total: Counter | None = None
         self._http_requests_in_flight: Gauge | None = None
         self._http_request_duration: Histogram | None = None
-        if metrics_enabled:
+        if self._exposure.metrics is not None:
             self._metric_registry = MetricRegistry()
             self._metrics_registrar = MetricsRegistrar(self._metric_registry)
             self._http_requests_total = self._metric_registry.create_counter(
@@ -229,6 +254,9 @@ class ModularApi:
                 requests_in_flight=self._http_requests_in_flight,
                 request_duration=self._http_request_duration,
                 metrics_path=self._metrics_path if self._metrics_enabled else None,
+                metrics_authorize=(
+                    self._exposure.metrics.authorize if self._exposure.metrics is not None else None
+                ),
             ),
         ]
 
@@ -374,14 +402,20 @@ class ModularApi:
         return app
 
     def serve(self, *, port: int = 8000, host: str = "0.0.0.0") -> None:
-        """Start the server with Uvicorn (blocking call)."""
+        """Start the server with Uvicorn (blocking call).
+
+        Runs uvicorn with ``proxy_headers=False``, so ``OperationalRequest.remote_address`` is the direct
+        TCP peer and cannot be spoofed with ``X-Forwarded-For``. Behind a reverse proxy it is the proxy's
+        address. An application that runs ``build()`` under its own ASGI server must disable proxy header
+        handling there too.
+        """
         import uvicorn  # noqa: PLC0415 — lazy import, only needed at runtime
 
         app = self.build(port=port)
         # The effective exposure, so a misconfiguration shows at deploy time (issue #90).
         for line in self.startup_lines(port=port):
             print(line)
-        uvicorn.run(app, host=host, port=port)
+        uvicorn.run(app, host=host, port=port, **SERVE_UVICORN_OPTIONS)
 
     def startup_lines(self, *, port: int = 8000) -> list[str]:
         """The startup log: the effective exposure, then URLs only for registered endpoints."""
@@ -392,7 +426,7 @@ class ModularApi:
         root = f"http://localhost:{port}"
         lines = [
             "Operational endpoints: "
-            + describe_operational_exposure(self._exposure, self._metrics_enabled),
+            + describe_operational_exposure(self._exposure),
             f"Health -> {root}{paths.health_path}",
         ]
         if self._exposure.docs is not None:
