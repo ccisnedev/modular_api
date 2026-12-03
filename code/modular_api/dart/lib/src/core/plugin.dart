@@ -481,9 +481,41 @@ class RuntimePluginHost implements PluginHost {
     }
   }
 
-  void applyRoutes(Router root) {
+  /// Mounts the registered routes on a router. Without options every route is mounted. With a
+  /// management listener (issue #93) the routes are split between two routers: [filter] picks the
+  /// routes this router serves, and [handlerOverrides] (by route id) swaps a route's handler, which
+  /// is how the main listener serves a status-only `/health` while the management one serves the
+  /// configured document. Both routers reuse the handlers the plugins registered.
+  void applyRoutes(
+    Router root, {
+    bool Function(RegisteredPluginRouteView route)? filter,
+    Map<String, PluginRouteHandler> handlerOverrides = const {},
+  }) {
     for (final registration in _routes) {
-      final handler = _buildHandler(registration.route);
+      if (filter != null &&
+          !filter(RegisteredPluginRouteView(
+            pluginId: registration.pluginId,
+            id: registration.route.id,
+            method: registration.route.method,
+            path: registration.finalPath,
+            visibility: registration.route.visibility,
+            openapi: registration.route.openapi,
+          ))) {
+        continue;
+      }
+      final override = handlerOverrides[registration.route.id];
+      final handler = _buildHandler(
+        override == null
+            ? registration.route
+            : PluginRoute(
+                id: registration.route.id,
+                method: registration.route.method,
+                path: registration.route.path,
+                visibility: registration.route.visibility,
+                openapi: registration.route.openapi,
+                handler: override,
+              ),
+      );
       switch (registration.route.method.toUpperCase()) {
         case 'GET':
           // `Router.get` also serves HEAD through a body-stripping middleware that copies the

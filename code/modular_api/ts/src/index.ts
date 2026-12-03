@@ -24,6 +24,8 @@ export type {
   DocsOption,
   HealthDetails,
   HealthOptions,
+  ManagementListenerOptions,
+  ManagementOption,
   MetricsExposure,
   MetricsOption,
   ProtectedAccess,

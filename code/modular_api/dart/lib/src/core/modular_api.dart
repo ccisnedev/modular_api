@@ -32,6 +32,7 @@ class ModularApi {
 
   /// Docs and health exposure, resolved in the constructor (issue #90).
   final OperationalExposure _exposure;
+  HttpServer? _managementServer;
   final GraphqlRuntimeState _graphqlRuntimeState = GraphqlRuntimeState.disabled();
 
   // ── Logger ──
@@ -66,6 +67,12 @@ class ModularApi {
   /// Public accessor for custom-metric registration.
   /// Returns `null` when metrics are disabled.
   MetricsRegistrar? get metrics => _metricsRegistrar;
+
+  /// The management listener (issue #93): set once [serve] has completed with `management`
+  /// configured, `null` otherwise. [serve] keeps returning the main server; this read-only getter
+  /// gives access to the management one, whose `port` matters with `ManagementListener(port: 0)`.
+  /// Closing either server closes the other.
+  HttpServer? get managementServer => _managementServer;
 
   /// Creates a new ModularApi instance.
   ///
@@ -107,6 +114,12 @@ class ModularApi {
   /// 200/503 codes. An unset `details` means [HealthDetails.never] (since 0.9.0).
   /// `HealthOptions(probes: true)` also registers `/health/live` (never runs the
   /// checks) and `/health/ready` (runs them like `/health`), issue #92.
+  /// [management] — Optional second listener for the operational endpoints (issue
+  /// #93). `null` (the default) changes nothing. `ManagementListener(port: ...)`
+  /// serves `/metrics`, the detail of `/health` and, unless `docs: false`, the docs
+  /// from that listener (default host `127.0.0.1`); the main listener keeps a
+  /// status-only `/health` and the probes. A separate port is not a security
+  /// control by itself: restrict it with network controls.
   ModularApi({
     this.basePath = '/api',
     this.title = 'Modular API',
@@ -126,6 +139,7 @@ class ModularApi {
     this.jsonBodyLimit,
     DocsExposure? docs,
     HealthOptions? health,
+    ManagementListener? management,
   })  : _exposure = resolveOperationalExposure(
           docs: docs,
           health: health,
@@ -133,6 +147,7 @@ class ModularApi {
           metricsEnabled: metricsEnabled,
           metricsPath: metricsPath,
           operationalChallenge: operationalChallenge,
+          management: management,
         ),
         _healthService = HealthService(
           version: version,
@@ -324,6 +339,16 @@ class ModularApi {
     required int port,
     Future<void> Function(Router root)? onBeforeServe,
   }) async {
+    final management = _exposure.management;
+    if (management != null && management.port != 0 && management.port == port) {
+      // Checked before anything is built or bound. Port 0 (ephemeral) never collides.
+      throw ArgumentError.value(
+        management.port,
+        'management.port',
+        'must differ from the main port ($port). '
+            'Use another port for the management listener.',
+      );
+    }
     _graphqlRuntimeState.markDisabled();
 
     final operationalPaths = operationalRoutePaths(
@@ -338,11 +363,34 @@ class ModularApi {
       graphqlRuntimeState: _graphqlRuntimeState,
     );
 
-    pluginHost.applyRoutes(_root);
+    if (management == null) {
+      pluginHost.applyRoutes(_root);
+    } else {
+      // Routes that move to the management listener: every operational route, except the docs
+      // routes when `management.docs` is false. Health is the exception: it stays on the main
+      // listener too, with a status-only handler, so a stuck main listener is still detectable.
+      pluginHost.applyRoutes(
+        _root,
+        filter: (route) =>
+            !_movesToManagement(route, management.docs) ||
+            healthRouteIds.contains(route.id),
+        handlerOverrides: statusOnlyHealthHandlers(_healthService),
+      );
+    }
 
     if (onBeforeServe != null) {
       await onBeforeServe(_root);
     }
+
+    final excludedLogRoutes = [
+      operationalPaths.healthPath,
+      if (operationalPaths.livePath != null) operationalPaths.livePath!,
+      if (operationalPaths.readyPath != null) operationalPaths.readyPath!,
+      operationalPaths.docsPath,
+      operationalPaths.openApiJsonPath,
+      operationalPaths.openApiYamlPath,
+      if (operationalPaths.metricsPath != null) operationalPaths.metricsPath!,
+    ];
 
     var pipeline = const Pipeline();
     // Tracing is the OUTERMOST middleware, with logging inside it (runbook D12 as
@@ -399,15 +447,7 @@ class ModularApi {
         logLevel: logLevel,
         serviceName: title,
         traceFieldFormatter: tracing?.traceFieldFormatter,
-        excludedRoutes: [
-          operationalPaths.healthPath,
-          if (operationalPaths.livePath != null) operationalPaths.livePath!,
-          if (operationalPaths.readyPath != null) operationalPaths.readyPath!,
-          operationalPaths.docsPath,
-          operationalPaths.openApiJsonPath,
-          operationalPaths.openApiYamlPath,
-          if (operationalPaths.metricsPath != null) operationalPaths.metricsPath!,
-        ],
+        excludedRoutes: excludedLogRoutes,
       ),
     );
     pipeline = pipeline.addMiddleware(errorResponseMiddleware());
@@ -447,7 +487,7 @@ class ModularApi {
     // the application supplies. A plugin whose setup() does nothing and whose only act is
     // to forward one callback is indirection with no reader benefit.
     final tracingShutdown = tracing?.onShutdown;
-    final managedServer = _ManagedHttpServer(server, () async {
+    final group = _ServerGroup(() async {
       if (tracingShutdown != null) {
         try {
           await tracingShutdown();
@@ -457,49 +497,144 @@ class ModularApi {
       }
       await pluginHost.shutdown();
     });
+    group.add(server);
+    final managedServer = _ManagedHttpServer(server, group);
+
+    HttpServer? managementServer;
+    if (management != null) {
+      try {
+        managementServer = await _startManagement(
+          pluginHost,
+          management,
+          group,
+          excludedLogRoutes,
+        );
+      } catch (_) {
+        // The management port could not be bound: nothing is left listening, and the plugins shut
+        // down exactly once, through the group.
+        await group.close();
+        rethrow;
+      }
+      _managementServer = managementServer;
+    }
 
     /// Print info
     // The effective exposure, so a misconfiguration shows at deploy time (issue #90).
-    // URLs are printed only for endpoints that are registered.
+    // URLs are printed only for endpoints that are registered, and only where they are served.
+    final mainBase = 'http://localhost:${managedServer.port}';
+    final statusOnly = management == null ? '' : ' (status only)';
     stdout.writeln('Operational endpoints: ${_exposure.describe()}');
-    stdout.writeln('Health on http://localhost:${managedServer.port}${operationalPaths.healthPath}');
+    stdout.writeln('Health on $mainBase${operationalPaths.healthPath}$statusOnly');
     if (operationalPaths.livePath != null && operationalPaths.readyPath != null) {
-      stdout.writeln('Liveness → http://localhost:${managedServer.port}${operationalPaths.livePath}');
-      stdout.writeln('Readiness → http://localhost:${managedServer.port}${operationalPaths.readyPath}');
+      stdout.writeln('Liveness → $mainBase${operationalPaths.livePath}$statusOnly');
+      stdout.writeln('Readiness → $mainBase${operationalPaths.readyPath}$statusOnly');
     }
-    if (_exposure.docsRegistered) {
-      if (_exposure.docsUi) {
-        stdout.writeln('Docs on http://localhost:${managedServer.port}${operationalPaths.docsPath}');
+    if (management == null || managementServer == null) {
+      _logDocsUrls(mainBase, operationalPaths);
+      if (operationalPaths.metricsPath != null) {
+        stdout.writeln('Metrics on $mainBase${operationalPaths.metricsPath}');
       }
-      stdout.writeln('OpenAPI JSON on http://localhost:${managedServer.port}${operationalPaths.openApiJsonPath}');
-      stdout.writeln('OpenAPI YAML on http://localhost:${managedServer.port}${operationalPaths.openApiYamlPath}');
-    }
-    if (operationalPaths.metricsPath != null) {
-      stdout.writeln('Metrics on http://localhost:${managedServer.port}${operationalPaths.metricsPath}');
+    } else {
+      final managementBase =
+          'http://${management.host}:${managementServer.port}';
+      stdout.writeln('Management listener → $managementBase');
+      stdout.writeln('Health on $managementBase${operationalPaths.healthPath}');
+      if (operationalPaths.livePath != null && operationalPaths.readyPath != null) {
+        stdout.writeln('Liveness → $managementBase${operationalPaths.livePath}');
+        stdout.writeln('Readiness → $managementBase${operationalPaths.readyPath}');
+      }
+      _logDocsUrls(management.docs ? managementBase : mainBase, operationalPaths);
+      if (operationalPaths.metricsPath != null) {
+        stdout.writeln('Metrics on $managementBase${operationalPaths.metricsPath}');
+      }
     }
 
     /// Return server
     return managedServer;
   }
+
+  /// Prints the docs URLs under the base of the listener that serves them.
+  void _logDocsUrls(String base, OperationalRoutePaths paths) {
+    if (!_exposure.docsRegistered) return;
+    if (_exposure.docsUi) {
+      stdout.writeln('Docs on $base${paths.docsPath}');
+    }
+    stdout.writeln('OpenAPI JSON on $base${paths.openApiJsonPath}');
+    stdout.writeln('OpenAPI YAML on $base${paths.openApiYamlPath}');
+  }
+
+  /// Binds the management listener (issue #93) and ties its lifetime to the main one through
+  /// [group]: closing either closes the other.
+  ///
+  /// It runs only the framework's own pipeline: logging, error handling and the operational routes.
+  /// Middlewares registered with `use()`, plugin middlewares, tracing and the metrics middleware
+  /// never run here, so management traffic is not counted and no application auth or CORS applies
+  /// to it. Business routes are not mounted, so they answer 404.
+  Future<HttpServer> _startManagement(
+    RuntimePluginHost pluginHost,
+    ManagementListener management,
+    _ServerGroup group,
+    List<String> excludedLogRoutes,
+  ) async {
+    final router = Router();
+    pluginHost.applyRoutes(
+      router,
+      filter: (route) => _movesToManagement(route, management.docs),
+    );
+    final handler = const Pipeline()
+        .addMiddleware(
+          loggingMiddleware(
+            logLevel: logLevel,
+            serviceName: title,
+            traceFieldFormatter: tracing?.traceFieldFormatter,
+            excludedRoutes: excludedLogRoutes,
+          ),
+        )
+        .addMiddleware(errorResponseMiddleware())
+        .addHandler(router.call);
+    final server = await shelf_io.serve(handler, management.host, management.port);
+    group.add(server);
+    return _ManagedHttpServer(server, group);
+  }
+}
+
+/// True when the route is served by the management listener rather than the main one (issue #93).
+bool _movesToManagement(RegisteredPluginRouteView route, bool docsMove) {
+  if (route.visibility != 'operational') return false;
+  return docsMove || !docsRouteIds.contains(route.id);
+}
+
+/// The listeners of one API. Closing any of them closes all (the main one first) and runs the
+/// shutdown callbacks exactly once.
+class _ServerGroup {
+  final List<HttpServer> _servers = [];
+  final Future<void> Function() _onShutdown;
+  Future<void>? _shutdown;
+
+  _ServerGroup(this._onShutdown);
+
+  void add(HttpServer server) => _servers.add(server);
+
+  Future<void> close({bool force = false}) async {
+    for (final server in List.of(_servers)) {
+      await server.close(force: force);
+    }
+    await (_shutdown ??= _onShutdown());
+  }
 }
 
 class _ManagedHttpServer implements HttpServer {
   final HttpServer _delegate;
-  final Future<void> Function() _onClose;
-  bool _closed = false;
+  final _ServerGroup _group;
 
-  _ManagedHttpServer(this._delegate, this._onClose);
+  _ManagedHttpServer(this._delegate, this._group);
 
   @override
   int get port => _delegate.port;
 
   @override
   Future<HttpServer> close({bool force = false}) async {
-    await _delegate.close(force: force);
-    if (!_closed) {
-      _closed = true;
-      await _onClose();
-    }
+    await _group.close(force: force);
     return this;
   }
 
