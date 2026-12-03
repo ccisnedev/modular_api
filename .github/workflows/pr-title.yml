@@ -4,13 +4,15 @@
 # that commit to decide the next version: `fix:` and `feat:` release a patch in 0.x, `!` or a
 # `BREAKING CHANGE:` footer a minor. A title it cannot parse releases nothing.
 #
-# pull_request_target so the check also runs for pull requests from forks; it reads only the title and
-# never checks out their code.
+# pull_request, not pull_request_target. The check only reads the title from the event payload, so it
+# needs no elevated token and also runs for pull requests from forks with the read-only one. Since
+# 2026-12-02 GitHub blocks pull_request_target in public repositories by default
+# (https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target).
 
 name: PR title
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
