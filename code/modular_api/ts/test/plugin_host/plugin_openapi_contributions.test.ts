@@ -63,7 +63,13 @@ async function closeServer(server: import('http').Server): Promise<void> {
 
 describe('Plugin OpenAPI contributions (ADR-0003)', () => {
   it('documents plugin routes that declare an openapi operation', async () => {
-    const api = new ModularApi({ basePath: '/api', title: 'ADR3', version: '1.0.0' });
+    const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
+      basePath: '/api',
+      title: 'ADR3',
+      version: '1.0.0',
+    });
     api.plugin(buildBinaryPlugin());
 
     const server = await api.serve({ port: 0 });
@@ -81,7 +87,13 @@ describe('Plugin OpenAPI contributions (ADR-0003)', () => {
   });
 
   it('does not document plugin routes without an openapi operation, nor operational routes', async () => {
-    const api = new ModularApi({ basePath: '/api', title: 'ADR3', version: '1.0.0' });
+    const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
+      basePath: '/api',
+      title: 'ADR3',
+      version: '1.0.0',
+    });
     api.plugin(buildBinaryPlugin());
 
     const server = await api.serve({ port: 0 });
@@ -117,7 +129,13 @@ describe('Plugin OpenAPI contributions (ADR-0003)', () => {
       },
     };
 
-    const api = new ModularApi({ basePath: '/api', title: 'ADR3', version: '1.0.0' });
+    const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
+      basePath: '/api',
+      title: 'ADR3',
+      version: '1.0.0',
+    });
     api.plugin(buildBinaryPlugin());
     api.plugin(observer);
 
@@ -136,6 +154,8 @@ describe('Plugin OpenAPI contributions (ADR-0003)', () => {
 
   it('labels plugin routes with their real path in http_requests_total (not UNMATCHED)', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       title: 'ADR3',
       version: '1.0.0',
