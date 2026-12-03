@@ -22,7 +22,7 @@ import {
 import { isValidChallenge, type OperationalExposure, type ResolvedAccess } from './operational_exposure';
 import { evaluateGuard, operationalRequestFrom, type GuardResult, type OperationalGuard, type OperationalRequest } from './operational_guard';
 
-const OPENAPI_SPEC_CAPABILITY_ID = 'modular_api.openapi.spec';
+export const OPENAPI_SPEC_CAPABILITY_ID = 'modular_api.openapi.spec';
 const OFFICIAL_PLUGIN_HOST_RANGE = '>=0.1.0 <0.2.0';
 
 export interface OperationalRoutePaths {
@@ -37,7 +37,8 @@ interface BuildRuntimePluginsOptions {
   basePath: string;
   title: string;
   version: string;
-  port: number;
+  /** Absent when exporting the spec without a server (issue #91). */
+  port?: number;
   servers?: Array<{ url: string; description?: string }>;
   healthService: HealthService;
   /** Docs, health and metrics exposure (issue #90). */
@@ -250,7 +251,7 @@ class OpenApiRuntimePlugin implements Plugin {
       basePath: string;
       title: string;
       version: string;
-      port: number;
+      port?: number;
       servers?: Array<{ url: string; description?: string }>;
       /** `false` with `docs: false`: the spec is still built for other plugins, but not served. */
       access: ResolvedAccess | false;
