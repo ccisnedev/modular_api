@@ -1,0 +1,192 @@
+// Exporting the OpenAPI document without starting the server (issue #91).
+import http from 'node:http';
+import net from 'node:net';
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  HOST_API_VERSION,
+  Input,
+  ModularApi,
+  Output,
+  UseCase,
+  type ModularApiOptions,
+  type Plugin,
+} from '../../src';
+import { apiRegistry } from '../../src/core/registry';
+
+class PingInput extends Input {
+  toJson() {
+    return {};
+  }
+  toSchema() {
+    return { type: 'object', properties: {} };
+  }
+}
+
+class PingOutput extends Output {
+  get statusCode() {
+    return 200;
+  }
+  toJson() {
+    return { pong: true };
+  }
+  toSchema() {
+    return { type: 'object', properties: { pong: { type: 'boolean' } } };
+  }
+}
+
+class PingUseCase extends UseCase<PingInput, PingOutput> {
+  readonly input = new PingInput();
+  static fromJson() {
+    return new PingUseCase();
+  }
+  validate() {
+    return null;
+  }
+  async execute() {
+    return new PingOutput();
+  }
+}
+
+interface PluginProbe {
+  plugin: Plugin;
+  setups: number;
+  validations: number;
+  shutdowns: number;
+}
+
+/** A plugin with a documented route, an operational route, and a validate() that needs a database. */
+function contractPlugin(): PluginProbe {
+  const probe: PluginProbe = { setups: 0, validations: 0, shutdowns: 0 } as PluginProbe;
+  probe.plugin = {
+    manifest: { id: 'test.contract', displayName: 'Contract', version: '1.0.0', hostApiVersion: HOST_API_VERSION },
+    setup(host) {
+      probe.setups += 1;
+      host.registerRoute({
+        id: 'reports.get',
+        method: 'GET',
+        path: '/reports/monthly',
+        visibility: 'custom',
+        openapi: { summary: 'Monthly report', responses: { '200': { description: 'The report' } } },
+        handler: () => ({ status: 200, body: { ok: true } }),
+      });
+      host.registerRoute({
+        id: 'ops.status',
+        method: 'GET',
+        path: '/ops/status',
+        visibility: 'operational',
+        openapi: { summary: 'Must not be documented', responses: { '200': { description: 'ok' } } },
+        handler: () => ({ status: 200, body: { ok: true } }),
+      });
+    },
+    async validate() {
+      probe.validations += 1;
+      return [];
+    },
+    shutdown() {
+      probe.shutdowns += 1;
+    },
+  };
+  return probe;
+}
+
+function build(options: ModularApiOptions = {}): { api: ModularApi; probe: PluginProbe } {
+  const api = new ModularApi({ basePath: '/api', title: 'Export', version: '2.1.0', ...options });
+  api.module('billing', (m) => {
+    m.usecase('ping', PingUseCase.fromJson, { inputClass: PingInput, outputClass: PingOutput });
+  });
+  const probe = contractPlugin();
+  api.plugin(probe.plugin);
+  return { api, probe };
+}
+
+function close(server: http.Server): Promise<void> {
+  return new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  apiRegistry.clear();
+});
+
+describe('exportOpenApi', () => {
+  it('returns the same document /openapi.json and /openapi.yaml serve, plugin routes included', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const servers = [{ url: 'https://api.example.com', description: 'Production' }];
+    const exported = build({ servers });
+    const json = await exported.api.exportOpenApi();
+    const yaml = await exported.api.exportOpenApi({ format: 'yaml' });
+    apiRegistry.clear();
+
+    const served = build({ servers, docs: { access: 'public' } });
+    const server = await served.api.serve({ port: 0, host: '127.0.0.1' });
+    try {
+      const servedJson = await request(server).get('/api/openapi.json');
+      const servedYaml = await request(server).get('/api/openapi.yaml');
+      expect(JSON.parse(json)).toEqual(servedJson.body);
+      expect(yaml).toBe(servedYaml.text);
+    } finally {
+      await close(server);
+    }
+
+    const spec = JSON.parse(json);
+    expect(spec.paths['/api/billing/ping']).toBeDefined();
+    expect(spec.paths['/api/reports/monthly'].get.summary).toBe('Monthly report');
+    expect(spec.servers).toEqual(servers);
+  });
+
+  it('excludes operational routes', async () => {
+    const { api } = build({ docs: { access: 'public' }, health: { details: 'always' }, metrics: { access: 'public' } });
+    const paths = Object.keys(JSON.parse(await api.exportOpenApi()).paths);
+    expect(paths).toEqual(['/api/billing/ping', '/api/reports/monthly']);
+  });
+
+  it('opens no port and does not require docs to be enabled', async () => {
+    const httpListen = vi.spyOn(http.Server.prototype, 'listen');
+    const netListen = vi.spyOn(net.Server.prototype, 'listen');
+    const { api } = build({ docs: false });
+    const spec = JSON.parse(await api.exportOpenApi());
+    expect(spec.openapi).toBe('3.0.0');
+    expect(spec.info).toEqual({ title: 'Export', version: '2.1.0', description: 'Auto-generated by modular-api' });
+    expect(httpListen).not.toHaveBeenCalled();
+    expect(netListen).not.toHaveBeenCalled();
+  });
+
+  it('has no servers entry unless one is configured, and the export option overrides the constructor', async () => {
+    const plain = build();
+    expect(JSON.parse(await plain.api.exportOpenApi())).not.toHaveProperty('servers');
+    apiRegistry.clear();
+
+    const configured = build({ servers: [{ url: 'https://a.example' }] });
+    const override = [{ url: 'https://b.example' }];
+    expect(JSON.parse(await configured.api.exportOpenApi({ servers: override })).servers).toEqual(override);
+    expect(await configured.api.exportOpenApi({ format: 'yaml', servers: override })).toContain('https://b.example');
+  });
+
+  it('runs plugin setup and shutdown but not validate', async () => {
+    const { api, probe } = build();
+    await api.exportOpenApi();
+    expect(probe).toMatchObject({ setups: 1, validations: 0, shutdowns: 1 });
+  });
+
+  it('does not change what the served /health evaluates', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { api } = build({ health: { details: 'always' } });
+    await api.exportOpenApi();
+    await api.exportOpenApi();
+    const server = await api.serve({ port: 0, host: '127.0.0.1' });
+    try {
+      const health = await request(server).get('/api/health');
+      // Only the GraphQL runtime check from serve() itself, not one per export.
+      expect(Object.keys(health.body.checks)).toHaveLength(1);
+    } finally {
+      await close(server);
+    }
+  });
+
+  it('rejects an unknown format', async () => {
+    const { api } = build();
+    await expect(api.exportOpenApi({ format: 'xml' as 'json' })).rejects.toThrow(/Invalid exportOpenApi format/);
+  });
+});

@@ -19,7 +19,7 @@ import { LogLevel } from './logger/logger';
 import { bodyParserErrorHandler } from './body_parser_error_handler';
 import { unhandledRequestErrorHandler } from './unhandled_request_error_handler';
 import type { Counter, Gauge, Histogram } from './metrics/metric';
-import { buildRuntimePlugins, operationalRoutePaths } from './official_plugins';
+import { buildRuntimePlugins, OPENAPI_SPEC_CAPABILITY_ID, operationalRoutePaths } from './official_plugins';
 import { isValidBodyLimit } from './body_limit';
 import { routeResolverMiddleware, type ResolvedRoute } from './resolved_route';
 import { canonicalPathMiddleware, STRICT_ROUTER_OPTIONS, STRICT_ROUTING_DEPRECATION } from './canonical_path';
@@ -314,17 +314,18 @@ export class ModularApi {
   }
 
   /**
-   * Starts the Express server on the given port.
-   *
-   * Auto-mounts:
-   *   GET /health                      → 200/503 application/health+json
-   *   GET /docs, /openapi.json, .yaml  → unless `docs: false` (Swagger UI unless `ui: false`)
-   *
-   * @returns The Node.js http.Server instance
+   * Runs every plugin's `setup()` on a fresh host, the same way for `serve()` and
+   * `exportOpenApi()`, so the served and the exported contract cannot diverge (issue #91).
+   * `validate()` runs only when serving: it may need the database, and registration is
+   * frozen before it, so it cannot change the contract.
    */
-  async serve(options: { port: number; host?: string }): Promise<import('http').Server> {
-    const { port, host = '0.0.0.0' } = options;
-    const operationalPaths = operationalRoutePaths(this.basePath, this.metricsEnabled ? this.metricsPath : undefined);
+  private async setUpPlugins(options: {
+    port?: number;
+    servers?: Array<{ url: string; description?: string }>;
+    healthService: HealthService;
+    validate?: boolean;
+  }): Promise<RuntimePluginHost> {
+    const { port, servers, healthService, validate = true } = options;
     const runtimePlugins = [
       ...this.plugins,
       ...buildRuntimePlugins({
@@ -332,8 +333,8 @@ export class ModularApi {
         title: this.title,
         version: this.version,
         port,
-        servers: this.servers,
-        healthService: this.healthService,
+        servers,
+        healthService,
         exposure: this.exposure,
         graphql: this.graphql,
         metrics:
@@ -390,14 +391,77 @@ export class ModularApi {
       }
 
       pluginHost.freeze();
-      const validationResults = (await Promise.all(
-        orderedPlugins.map(async (plugin) => plugin.validate?.(pluginHost) ?? []),
-      )).flat();
-      pluginHost.assertValid(validationResults);
+      if (validate) {
+        const validationResults = (await Promise.all(
+          orderedPlugins.map(async (plugin) => plugin.validate?.(pluginHost) ?? []),
+        )).flat();
+        pluginHost.assertValid(validationResults);
+      }
     } catch (error) {
       await pluginHost.shutdown();
       throw error;
     }
+
+    return pluginHost;
+  }
+
+
+  /**
+   * Returns the complete OpenAPI document without starting the server (issue #91): the same
+   * document `/openapi.json` (or `/openapi.yaml`) serves for this configuration, plugin routes
+   * included. It opens no port and does not require `docs` to be enabled, so the contract can be
+   * published as a build artifact.
+   *
+   * Every plugin's `setup()` runs on a host that never listens, then the plugins are shut down.
+   * `validate()` does not run, so no database is needed. `servers` defaults to the constructor
+   * option; when neither is set the document has no `servers` entry.
+   *
+   * ```ts
+   * await writeFile('openapi.json', await api.exportOpenApi());
+   * await writeFile('openapi.yaml', await api.exportOpenApi({ format: 'yaml' }));
+   * ```
+   */
+  async exportOpenApi(
+    options: { format?: 'json' | 'yaml'; servers?: Array<{ url: string; description?: string }> } = {},
+  ): Promise<string> {
+    const format = options.format ?? 'json';
+    if (format !== 'json' && format !== 'yaml') {
+      throw new Error(`[modular_api] Invalid exportOpenApi format: ${String(format)}. Use 'json' or 'yaml'.`);
+    }
+    // A separate health service: plugin setup registers checks, and exporting must not change
+    // what the served /health evaluates.
+    const healthService = new HealthService({ version: this.version, releaseId: this.healthService.releaseId });
+    const pluginHost = await this.setUpPlugins({
+      servers: options.servers ?? this.servers,
+      healthService,
+      validate: false,
+    });
+    try {
+      const value = pluginHost.resolveCapability(OPENAPI_SPEC_CAPABILITY_ID)?.value as
+        | { spec: Record<string, unknown>; yaml: string }
+        | undefined;
+      if (value === undefined) {
+        throw new Error('[modular_api] The OpenAPI plugin did not expose the spec.');
+      }
+      return format === 'json' ? `${JSON.stringify(value.spec, null, 2)}\n` : value.yaml;
+    } finally {
+      await pluginHost.shutdown();
+    }
+  }
+
+  /**
+   * Starts the Express server on the given port.
+   *
+   * Auto-mounts:
+   *   GET /health                      → 200/503 application/health+json
+   *   GET /docs, /openapi.json, .yaml  → unless `docs: false` (Swagger UI unless `ui: false`)
+   *
+   * @returns The Node.js http.Server instance
+   */
+  async serve(options: { port: number; host?: string }): Promise<import('http').Server> {
+    const { port, host = '0.0.0.0' } = options;
+    const operationalPaths = operationalRoutePaths(this.basePath, this.metricsEnabled ? this.metricsPath : undefined);
+    const pluginHost = await this.setUpPlugins({ port, servers: this.servers, healthService: this.healthService });
 
     return await new Promise((resolve) => {
       // Logging middleware FIRST — trace_id + structured JSON logs.
