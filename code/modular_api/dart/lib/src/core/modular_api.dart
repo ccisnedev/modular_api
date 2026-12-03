@@ -47,8 +47,13 @@ class ModularApi {
   final List<Map<String, String>>? servers;
 
   // ── Metrics ──
-  final bool metricsEnabled;
-  final String metricsPath;
+  /// Whether the metrics endpoint is registered.
+  @Deprecated('Use `metrics: MetricsExposure.public()`. Read-only alias.')
+  bool get metricsEnabled => _exposure.metricsEnabled;
+
+  /// Path of the metrics endpoint relative to `basePath`.
+  @Deprecated('Use `metrics: MetricsExposure.public(path: ...)`. Read-only alias.')
+  String get metricsPath => _exposure.metricsPath ?? '/metrics';
   final List<String> _excludedMetricsRoutes;
   MetricRegistry? _metricRegistry;
   MetricsRegistrar? _metricsRegistrar;
@@ -70,8 +75,17 @@ class ModularApi {
   /// [servers] — OpenAPI `servers` list. Each entry is a map with `url` and
   /// optional `description`. When omitted, `serve()` generates
   /// `[{url: 'http://localhost:{port}'}]` automatically.
-  /// [metricsEnabled] — Opt-in Prometheus metrics at [metricsPath].
-  /// [metricsPath] — Path for the metrics endpoint (default `/metrics`).
+  /// [metrics] — Opt-in Prometheus endpoint and HTTP metrics (issue #90,
+  /// ADR-0007): [MetricsExposure.off] (the default), [MetricsExposure.public]
+  /// or [MetricsExposure.protected], with an optional `path` (default `/metrics`).
+  /// [metricsEnabled] — Deprecated alias of `metrics: MetricsExposure.public()`.
+  /// [metricsPath] — Deprecated alias of `MetricsExposure.public(path: ...)`.
+  /// Combining either with [metrics] throws [ArgumentError].
+  /// [operationalChallenge] — Default `WWW-Authenticate` challenge, e.g.
+  /// `'Bearer realm="ops"'`, for a guard that answers
+  /// [GuardResult.unauthenticated] without its own. With neither, that request
+  /// fails with 500: a 401 is never sent without the header (RFC 9110 15.5.2).
+  /// Empty, multi-line or NUL-containing values throw [ArgumentError].
   /// [excludedMetricsRoutes] — Routes excluded from instrumentation.
   /// [logLevel] — Minimum RFC 5424 severity to emit (default `LogLevel.info`).
   /// [tracing] — Opt-in distributed tracing. Absent means off and costs nothing:
@@ -100,15 +114,26 @@ class ModularApi {
     this.graphql,
     String? releaseId,
     this.servers,
-    this.metricsEnabled = false,
-    this.metricsPath = '/metrics',
+    MetricsExposure? metrics,
+    @Deprecated('Use `metrics: MetricsExposure.public()`.')
+    bool? metricsEnabled,
+    @Deprecated('Use `metrics: MetricsExposure.public(path: ...)`.')
+    String? metricsPath,
+    String? operationalChallenge,
     List<String>? excludedMetricsRoutes,
     this.logLevel = LogLevel.info,
     this.tracing,
     this.jsonBodyLimit,
     DocsExposure? docs,
     HealthOptions? health,
-  })  : _exposure = resolveOperationalExposure(docs, health),
+  })  : _exposure = resolveOperationalExposure(
+          docs: docs,
+          health: health,
+          metrics: metrics,
+          metricsEnabled: metricsEnabled,
+          metricsPath: metricsPath,
+          operationalChallenge: operationalChallenge,
+        ),
         _healthService = HealthService(
           version: version,
           releaseId: releaseId,
@@ -117,7 +142,7 @@ class ModularApi {
             ['/metrics', '/health', '/docs', '/docs/'] {
       _healthService.addHealthCheck(GraphqlRuntimeHealthCheck(_graphqlRuntimeState));
 
-    if (metricsEnabled) {
+    if (_exposure.metricsEnabled) {
       _metricRegistry = MetricRegistry();
       _metricsRegistrar = MetricsRegistrar(_metricRegistry!);
       _httpRequestsTotal = _metricRegistry!.createCounter(
@@ -179,7 +204,7 @@ class ModularApi {
 
     final operationalPaths = operationalRoutePaths(
       basePath: basePath,
-      metricsPath: metricsEnabled ? metricsPath : null,
+      metricsPath: _exposure.metricsPath,
     );
     final runtimePlugins = [
       ..._plugins,
@@ -196,7 +221,7 @@ class ModularApi {
         requestsTotal: _httpRequestsTotal,
         requestsInFlight: _httpRequestsInFlight,
         requestDuration: _httpRequestDuration,
-        metricsPath: metricsEnabled ? metricsPath : null,
+        metricsPath: _exposure.metricsPath,
         excludedMetricsRoutes: _excludedMetricsRoutes,
         graphql: graphql,
         graphqlRuntimeState: _graphqlRuntimeState,
@@ -372,7 +397,7 @@ class ModularApi {
     for (final warning in _exposure.warnings) {
       stderr.writeln(warning);
     }
-    stdout.writeln('Operational endpoints: ${_exposure.describe(metricsEnabled: metricsEnabled)}');
+    stdout.writeln('Operational endpoints: ${_exposure.describe()}');
     stdout.writeln('Health on http://localhost:${managedServer.port}${operationalPaths.healthPath}');
     if (_exposure.docsRegistered) {
       if (_exposure.docsUi) {
