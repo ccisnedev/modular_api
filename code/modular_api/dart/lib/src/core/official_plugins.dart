@@ -167,6 +167,46 @@ Future<List<Plugin>> buildRuntimePlugins({
   return plugins;
 }
 
+/// Route ids of the health plugin: the only operational routes that stay on the main listener
+/// when a management listener exists (issue #93).
+const healthRouteIds = {
+  'health.endpoint',
+  'health.live.endpoint',
+  'health.ready.endpoint',
+};
+
+/// Route ids of the documentation routes, which follow `management.docs` (issue #93).
+const docsRouteIds = {
+  'docs.endpoint',
+  'openapi.json.endpoint',
+  'openapi.yaml.endpoint',
+};
+
+Response _healthResponse(int status, Map<String, dynamic> body) => Response(
+      status,
+      body: jsonEncode(body),
+      headers: {'content-type': 'application/health+json; charset=utf-8'},
+    );
+
+/// The health handlers the main listener serves when a management listener exists (issue #93):
+/// `{status}` with the usual 200/503, whatever `health.details` says, so a stuck main listener
+/// stays detectable. Keyed by route id, to override the handlers the health plugin registered.
+Map<String, PluginRouteHandler> statusOnlyHealthHandlers(
+    HealthService healthService) {
+  Future<Response> evaluated(PluginRequestContext _) async {
+    final health = await healthService.evaluate();
+    return _healthResponse(
+        health.httpStatusCode, {'status': health.status.toJson()});
+  }
+
+  return {
+    'health.endpoint': evaluated,
+    'health.ready.endpoint': evaluated,
+    'health.live.endpoint': (_) =>
+        _healthResponse(200, {'status': HealthStatus.pass.toJson()}),
+  };
+}
+
 class _HealthRuntimePlugin implements Plugin {
   final HealthService healthService;
   final HealthDetails details;

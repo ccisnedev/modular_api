@@ -97,6 +97,26 @@ class HealthOptions {
         _authorize = authorize;
 }
 
+/// A second listener for the operational endpoints (issue #93). `null` on `ModularApi` (the default)
+/// keeps every endpoint on the main listener.
+class ManagementListener {
+  /// Required: `0` asks the OS for a free port. A non-zero port must differ from the main port.
+  final int port;
+
+  /// Default `127.0.0.1`: exposing the listener on other interfaces is an explicit decision.
+  final String host;
+
+  /// Moves `/docs`, `/openapi.json` and `/openapi.yaml` to the management listener too (default).
+  /// `false` keeps them on the main listener.
+  final bool docs;
+
+  const ManagementListener({
+    required this.port,
+    this.host = '127.0.0.1',
+    this.docs = true,
+  });
+}
+
 /// How an endpoint is served.
 class ResolvedAccess {
   /// `null` when the endpoint is public.
@@ -137,6 +157,9 @@ class OperationalExposure {
   /// Default `WWW-Authenticate` challenge for a guard that answers unauthenticated without one.
   final String? challenge;
 
+  /// The management listener (issue #93), or `null` when every endpoint stays on the main one.
+  final ManagementListener? management;
+
   const OperationalExposure({
     required this.docsRegistered,
     required this.docsUi,
@@ -147,6 +170,7 @@ class OperationalExposure {
     required this.metricsPath,
     required this.metricsAccess,
     required this.challenge,
+    this.management,
   });
 
   bool get metricsEnabled => metricsPath != null;
@@ -158,7 +182,12 @@ class OperationalExposure {
         : '${docsAccess.name}${docsUi ? '' : '(spec only)'}';
     final health = healthGuard != null ? 'protected' : healthDetails.name;
     final metrics = metricsPath == null ? 'off' : metricsAccess.name;
-    return 'docs=$docs health.details=$health metrics=$metrics';
+    // Appended only when set, so the line of an API without a management listener does not change.
+    final management = this.management;
+    final listener = management == null
+        ? ''
+        : ' management=${management.host}:${management.port}';
+    return 'docs=$docs health.details=$health metrics=$metrics$listener';
   }
 }
 
@@ -179,7 +208,22 @@ OperationalExposure resolveOperationalExposure({
   bool? metricsEnabled,
   String? metricsPath,
   String? operationalChallenge,
+  ManagementListener? management,
 }) {
+  if (management != null) {
+    if (management.port < 0 || management.port > 65535) {
+      throw ArgumentError.value(
+        management.port,
+        'management.port',
+        'must be an integer from 0 to 65535',
+      );
+    }
+    if (management.host.trim().isEmpty) {
+      throw ArgumentError.value(
+          management.host, 'management.host', 'must not be empty');
+    }
+  }
+
   final bool registered;
   final bool ui;
   final ResolvedAccess docsAccess;
@@ -231,6 +275,7 @@ OperationalExposure resolveOperationalExposure({
     metricsPath: path,
     metricsAccess: metricsAccess,
     challenge: operationalChallenge,
+    management: management,
   );
 }
 
