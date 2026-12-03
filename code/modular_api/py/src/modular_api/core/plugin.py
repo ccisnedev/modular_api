@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import inspect
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, cast
 
 from starlette.requests import Request
@@ -440,8 +441,41 @@ class RuntimePluginHost(PluginHost):
                     resource_id=validation.resource_id,
                 )
 
-    def build_routes(self) -> list[Route]:
-        return [Route(final_path, endpoint=_build_plugin_route_handler(route, self._capabilities), methods=[route.method.upper()]) for final_path, route, _ in self._routes]
+    def build_routes(
+        self,
+        *,
+        filter: Callable[[RegisteredPluginRouteView], bool] | None = None,
+        handler_overrides: Mapping[str, Callable[[PluginRequestContext], Any]] | None = None,
+    ) -> list[Route]:
+        """The Starlette routes of every registered plugin route.
+
+        With a management listener (issue #93) the routes are split between two apps: ``filter`` picks the
+        routes one app serves, and ``handler_overrides`` (by route id) swaps a route's handler, which is how
+        the main app serves a status-only ``/health``. The guard and the health logic are never duplicated:
+        both apps reuse the handlers the plugins registered.
+        """
+        routes: list[Route] = []
+        for final_path, route, plugin_id in self._routes:
+            view = RegisteredPluginRouteView(
+                plugin_id=plugin_id,
+                id=route.id,
+                method=route.method,
+                path=final_path,
+                visibility=route.visibility,
+                openapi=route.openapi,
+            )
+            if filter is not None and not filter(view):
+                continue
+            override = None if handler_overrides is None else handler_overrides.get(route.id)
+            effective = route if override is None else replace(route, handler=override)
+            routes.append(
+                Route(
+                    final_path,
+                    endpoint=_build_plugin_route_handler(effective, self._capabilities),
+                    methods=[route.method.upper()],
+                )
+            )
+        return routes
 
     def middlewares_for_slot(self, slot: str) -> list[PluginMiddleware]:
         candidates = [(sequence, middleware) for sequence, middleware in self._middlewares if middleware.slot == slot]

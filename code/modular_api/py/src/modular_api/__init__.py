@@ -22,6 +22,7 @@ from modular_api.core.operational_exposure import (
     DocsExposure,
     HealthDetails,
     HealthOptions,
+    ManagementListener,
     MetricsExposure,
     ProtectedAccess,
 )
@@ -71,6 +72,7 @@ __all__ = [
     "DocsExposure",
     "HealthDetails",
     "HealthOptions",
+    "ManagementListener",
     "GuardResult",
     "MetricsExposure",
     "OperationalGuard",
