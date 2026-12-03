@@ -486,7 +486,10 @@ class RuntimePluginHost implements PluginHost {
       final handler = _buildHandler(registration.route);
       switch (registration.route.method.toUpperCase()) {
         case 'GET':
-          root.get(registration.finalPath, handler);
+          // `Router.get` also serves HEAD through a body-stripping middleware that copies the
+          // response, so a handler could no longer fall through to the router's own 404 (issue #90).
+          // `all` keeps the identity of `Router.routeNotFound`; the HEAD rule is applied here.
+          root.all(registration.finalPath, _getAndHead(handler));
           break;
         case 'PUT':
           root.put(registration.finalPath, handler);
@@ -527,19 +530,19 @@ class RuntimePluginHost implements PluginHost {
     return (Request request) async {
       final logger = request.context[loggerContextKey] as ModularLogger?;
       final body = await _readBody(request);
-      final response = await route.handler(
-        PluginRequestContext(
-          requestId: _resolveRequestId(request, logger),
-          logger: logger,
-          method: request.method,
-          path: request.requestedUri.path,
-          headers: Map<String, String>.from(request.headers),
-          query: request.url.queryParameters,
-          body: body,
-          pathParams: request.params,
-          capabilities: () => Map.unmodifiable(_capabilities),
-        ),
+      final context = PluginRequestContext(
+        requestId: _resolveRequestId(request, logger),
+        logger: logger,
+        method: request.method,
+        path: request.requestedUri.path,
+        headers: Map<String, String>.from(request.headers),
+        query: request.url.queryParameters,
+        body: body,
+        pathParams: request.params,
+        capabilities: () => Map.unmodifiable(_capabilities),
       );
+      _nativeRequests[context] = request;
+      final response = await route.handler(context);
 
       return response;
     };
@@ -610,6 +613,35 @@ class RuntimePluginHost implements PluginHost {
     }
     return 'unknown';
   }
+}
+
+/// Internal, not exported from the package: the shelf request behind a plugin context. Only the
+/// official operational plugins read it, to build the guard's `OperationalRequest` (issue #90).
+final Expando<Request> _nativeRequests = Expando<Request>('nativeRequest');
+
+Request? nativeRequestOf(PluginRequestContext context) =>
+    _nativeRequests[context];
+
+/// Internal, not exported from the package: a handler returns it to fall through to the framework's
+/// own 404, so a hidden endpoint answers exactly like a path that does not exist (issue #90).
+final Response fallThroughToNotFound = Router.routeNotFound;
+
+/// Serves GET and HEAD with [handler]; HEAD gets no body, like `Router.get` does.
+Handler _getAndHead(Handler handler) {
+  return (Request request) async {
+    final method = request.method.toUpperCase();
+    if (method != 'GET' && method != 'HEAD') {
+      return Router.routeNotFound;
+    }
+    final response = await handler(request);
+    if (method == 'GET' || identical(response, Router.routeNotFound)) {
+      return response;
+    }
+    final stripped = response.headers.containsKey('content-length')
+        ? response.change(headers: {'content-length': '0'})
+        : response;
+    return stripped.change(body: <int>[]);
+  };
 }
 
 List<Plugin> orderPlugins(Iterable<Plugin> plugins) {
