@@ -66,6 +66,25 @@ final api = ModularApi(
 - Until 0.9.0, leaving either option unset keeps today's behavior and logs a
   deprecation warning. **From 0.9.0 the defaults are `DocsExposure.off()` and
   `HealthDetails.never`.**
+- Since 0.8.5, `DocsExposure.protected`, `HealthOptions.protected` and
+  `MetricsExposure.protected` take an `authorize` guard. It receives an
+  `OperationalRequest` (method, path, case-insensitive headers, direct-peer
+  `remoteAddress`) and returns `GuardResult.allow()`, `.unauthenticated(challenge:)`
+  (401 with `WWW-Authenticate`), `.forbidden()` (403) or `.notFound()` (404).
+  `metrics: MetricsExposure...` replaces the deprecated `metricsEnabled` and `metricsPath`.
+
+```dart
+GuardResult opsKey(OperationalRequest request) =>
+    request.headers.get('x-ops-key') == Platform.environment['OPS_KEY']
+        ? GuardResult.allow()
+        : GuardResult.unauthenticated(challenge: 'ApiKey realm="ops"');
+
+final api = ModularApi(
+  docs: DocsExposure.protected(authorize: opsKey, ui: false),
+  health: HealthOptions.protected(authorize: opsKey),
+  metrics: MetricsExposure.protected(authorize: opsKey),
+);
+```
 
 See [Exposure](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#exposure).
 
