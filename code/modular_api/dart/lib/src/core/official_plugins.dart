@@ -4,6 +4,7 @@ import 'package:modular_api/src/core/health/health_service.dart';
 import 'package:modular_api/src/core/metrics/metric.dart';
 import 'package:modular_api/src/core/metrics/metric_registry.dart';
 import 'package:modular_api/src/core/metrics/metrics_middleware.dart';
+import 'package:modular_api/src/core/operational_exposure.dart';
 import 'package:modular_api/src/core/plugin.dart';
 import 'package:modular_api/src/graphql/runtime/graphql_runtime_health.dart';
 import 'package:modular_api/src/graphql/runtime/graphql_runtime_options.dart';
@@ -72,6 +73,7 @@ Future<List<Plugin>> buildRuntimePlugins({
   required String version,
   required int port,
   required HealthService healthService,
+  required OperationalExposure exposure,
   required List<String> registeredPaths,
   List<Map<String, String>>? servers,
   MetricRegistry? metricRegistry,
@@ -84,7 +86,10 @@ Future<List<Plugin>> buildRuntimePlugins({
   required GraphqlRuntimeState graphqlRuntimeState,
 }) async {
   final plugins = <Plugin>[
-    _HealthRuntimePlugin(healthService: healthService),
+    _HealthRuntimePlugin(
+      healthService: healthService,
+      details: exposure.healthDetails,
+    ),
   ];
 
   if (graphql != null) {
@@ -128,17 +133,24 @@ Future<List<Plugin>> buildRuntimePlugins({
     _OpenApiRuntimePlugin(
       basePath: basePath,
       spec: openApiSpec,
+      serveRoutes: exposure.docsRegistered,
     ),
   );
-  plugins.add(const _DocsRuntimePlugin());
+  if (exposure.docsRegistered && exposure.docsUi) {
+    plugins.add(const _DocsRuntimePlugin());
+  }
 
   return plugins;
 }
 
 class _HealthRuntimePlugin implements Plugin {
   final HealthService healthService;
+  final HealthDetails details;
 
-  const _HealthRuntimePlugin({required this.healthService});
+  const _HealthRuntimePlugin({
+    required this.healthService,
+    required this.details,
+  });
 
   @override
   PluginManifest get manifest => const PluginManifest(
@@ -160,7 +172,13 @@ class _HealthRuntimePlugin implements Plugin {
           final health = await healthService.evaluate();
           return Response(
             health.httpStatusCode,
-            body: jsonEncode(health.toJson()),
+            // `status` is the only required field of the format (draft-inadarei-api-health-check);
+            // version, release id and check output stay private unless details are exposed (#90).
+            body: jsonEncode(
+              details == HealthDetails.always
+                  ? health.toJson()
+                  : {'status': health.status.toJson()},
+            ),
             headers: {'content-type': 'application/health+json; charset=utf-8'},
           );
         },
@@ -249,9 +267,13 @@ class _OpenApiRuntimePlugin implements Plugin {
   final String basePath;
   final Map<String, dynamic> spec;
 
+  /// `false` with `DocsExposure.off()`: the spec is still built for other plugins, but not served.
+  final bool serveRoutes;
+
   const _OpenApiRuntimePlugin({
     required this.basePath,
     required this.spec,
+    required this.serveRoutes,
   });
 
   @override
@@ -282,6 +304,10 @@ class _OpenApiRuntimePlugin implements Plugin {
         ),
       ),
     );
+
+    if (!serveRoutes) {
+      return;
+    }
 
     host.registerRoute(
       PluginRoute(
