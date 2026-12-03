@@ -373,6 +373,50 @@ logs, so only stray requests show up) and the operational routes.
   traffic on the main listener is still counted and is what `/metrics` reports.
 - `exportOpenApi()` is unaffected: it opens no listener and the contract excludes operational routes.
 
+### Dart and Python
+
+The behavior is the same in the three SDKs; the option and the lifecycle surface follow each language.
+
+```dart
+// Dart
+final api = ModularApi(
+  basePath: '/api',
+  metrics: const MetricsExposure.public(),
+  management: const ManagementListener(port: 9464), // host '127.0.0.1', docs true
+);
+final main = await api.serve(port: 8080);
+final management = api.managementServer; // HttpServer?, set once serve() completes
+```
+
+- Dart: `management: null` (the default) is off. Invalid values throw `ArgumentError` at construction,
+  and so does a non-zero port equal to the main one at `serve()`. A bind failure rethrows the
+  `SocketException` after closing the main server. Closing either returned server closes both, main
+  first, and runs shutdown once.
+
+```python
+# Python
+api = ModularApi(
+    base_path="/api",
+    metrics=MetricsExposure(),
+    management=ManagementListener(port=9464),  # host "127.0.0.1", docs True
+)
+api.serve(port=8080)  # runs both listeners in one event loop
+
+# Under your own ASGI server instead of serve():
+app = api.build()                    # main app; plugins are set up once, here
+management_app = api.build_management()  # run it on its own port, proxy headers disabled
+```
+
+- Python: `management=None` (the default) is off. Invalid values raise `ValueError` at construction.
+  `serve()` raises `ValueError` for a non-zero port equal to the main one, before anything is bound,
+  and `OSError` when a port cannot be bound; the main server is stopped and the plugins shut down once.
+  Both uvicorn servers run with `proxy_headers=False`, and when either ends both stop, main first.
+- `build_management()` returns the management app prepared by the latest `build()`. It raises
+  `RuntimeError` when `management` is not set or `build()` has not run. Plugin shutdown belongs to the
+  main app's lifespan; the management app has none, so stop it together with the main app.
+- Neither Dart nor Python has the strict-routing option, so no canonical-path handling runs on their
+  management listener.
+
 ## Metrics endpoint
 
 `GET {basePath}/metrics` (opt-in via `metricsEnabled: true`) serves Prometheus
