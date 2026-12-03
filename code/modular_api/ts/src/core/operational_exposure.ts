@@ -58,6 +58,20 @@ export type MetricsExposure = (PublicAccess | ProtectedAccess) & { path?: string
 /** `false` (the default) does not register `/metrics` nor collect HTTP metrics. */
 export type MetricsOption = false | MetricsExposure;
 
+/**
+ * A second listener for the operational endpoints (issue #93). `port` is required: `0` asks the OS for
+ * a free port. `host` defaults to `'127.0.0.1'`: exposing the listener on other interfaces is an explicit
+ * decision. `docs` (default true) moves `/docs`, `/openapi.json` and `/openapi.yaml` to it as well.
+ */
+export interface ManagementListenerOptions {
+  port: number;
+  host?: string;
+  docs?: boolean;
+}
+
+/** `false` (the default) keeps every endpoint on the main listener. */
+export type ManagementOption = false | ManagementListenerOptions;
+
 /** The access actually applied to a registered endpoint. */
 export type ResolvedAccess = { readonly access: 'public' } | { readonly access: 'protected'; readonly authorize: OperationalGuard };
 
@@ -72,6 +86,8 @@ export interface OperationalExposure {
   readonly metrics: false | { readonly path: string; readonly access: ResolvedAccess };
   /** Default `WWW-Authenticate` challenge for a guard that answers `unauthenticated` without one. */
   readonly challenge?: string;
+  /** `false` when every endpoint stays on the main listener (issue #93). */
+  readonly management: false | { readonly port: number; readonly host: string; readonly docs: boolean };
 }
 
 export interface OperationalExposureInput {
@@ -81,9 +97,11 @@ export interface OperationalExposureInput {
   metricsEnabled?: unknown;
   metricsPath?: unknown;
   operationalChallenge?: unknown;
+  management?: unknown;
 }
 
 const DEFAULT_METRICS_PATH = '/metrics';
+const DEFAULT_MANAGEMENT_HOST = '127.0.0.1';
 
 /**
  * Validates the options and applies the defaults: nothing operational is exposed unless asked for
@@ -148,7 +166,7 @@ export function resolveOperationalExposure(input: OperationalExposureInput): Ope
     challenge = input.operationalChallenge;
   }
 
-  return { docs, healthDetails, healthProbes, metrics, challenge };
+  return { docs, healthDetails, healthProbes, metrics, challenge, management: resolveManagement(input.management) };
 }
 
 /** One line for the startup log, e.g. `docs=protected health.details=never metrics=off`. */
@@ -157,12 +175,40 @@ export function describeOperationalExposure(exposure: OperationalExposure): stri
     exposure.docs === false ? 'off' : `${exposure.docs.access.access}${exposure.docs.ui ? '' : '(spec only)'}`;
   const health = typeof exposure.healthDetails === 'string' ? exposure.healthDetails : 'protected';
   const metrics = exposure.metrics === false ? 'off' : exposure.metrics.access.access;
-  return `docs=${docs} health.details=${health} metrics=${metrics}`;
+  // Appended only when set, so the line of an API without a management listener does not change.
+  const management =
+    exposure.management === false ? '' : ` management=${exposure.management.host}:${exposure.management.port}`;
+  return `docs=${docs} health.details=${health} metrics=${metrics}${management}`;
 }
 
 /** A challenge is put in a response header as is: it must be a non-empty single line. */
 export function isValidChallenge(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '' && !/[\r\n\0]/.test(value);
+}
+
+function resolveManagement(value: unknown): OperationalExposure['management'] {
+  if (value === undefined || value === false) {
+    return false;
+  }
+  if (!isRecord(value)) {
+    throw new Error(
+      `[modular_api] Invalid \`management\` option: ${describe(value)}. ` +
+        'Use false or { port: number, host?: string, docs?: boolean }.',
+    );
+  }
+  const { port, host, docs } = value;
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(
+      `[modular_api] Invalid \`management.port\` option: ${describe(port)}. Use an integer from 0 to 65535.`,
+    );
+  }
+  if (host !== undefined && (typeof host !== 'string' || host.trim() === '')) {
+    throw new Error(`[modular_api] Invalid \`management.host\` option: ${describe(host)}. Use a non-empty host.`);
+  }
+  if (docs !== undefined && typeof docs !== 'boolean') {
+    throw new Error(`[modular_api] Invalid \`management.docs\` option: ${describe(docs)}. Use true or false.`);
+  }
+  return { port, host: host ?? DEFAULT_MANAGEMENT_HOST, docs: docs ?? true };
 }
 
 function resolveMetrics(input: OperationalExposureInput): OperationalExposure['metrics'] {

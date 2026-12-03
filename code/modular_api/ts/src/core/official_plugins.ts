@@ -192,15 +192,8 @@ class HealthRuntimePlugin implements Plugin {
   }
 
   private respond(status: number, body: Record<string, unknown>): PluginResponse {
-    return {
-      status,
-      contentType: 'application/health+json; charset=utf-8',
-      // The answer depends on the caller's credentials, so no cache may reuse it for someone else.
-      ...(typeof this.details === 'string' ? {} : { headers: { 'Cache-Control': 'no-store' } }),
-      // `status` is the only required field of the format (draft-inadarei-api-health-check);
-      // version, release id and check output stay private unless details are exposed (#90).
-      body,
-    };
+    // The answer depends on the caller's credentials, so no cache may reuse it for someone else.
+    return healthResponse(status, body, typeof this.details !== 'string');
   }
 
   /**
@@ -219,6 +212,48 @@ class HealthRuntimePlugin implements Plugin {
       return false;
     }
   }
+}
+
+function healthResponse(status: number, body: Record<string, unknown>, noStore: boolean): PluginResponse {
+  return {
+    status,
+    contentType: 'application/health+json; charset=utf-8',
+    ...(noStore ? { headers: { 'Cache-Control': 'no-store' } } : {}),
+    // `status` is the only required field of the format (draft-inadarei-api-health-check);
+    // version, release id and check output stay private unless details are exposed (#90).
+    body,
+  };
+}
+
+/** Route ids of the health plugin: the only operational routes that stay on the main listener (#93). */
+export const HEALTH_ROUTE_IDS: ReadonlySet<string> = new Set([
+  'health.endpoint',
+  'health.live.endpoint',
+  'health.ready.endpoint',
+]);
+
+/** Route ids of the documentation routes, which follow `management.docs` (#93). */
+export const DOCS_ROUTE_IDS: ReadonlySet<string> = new Set([
+  'docs.endpoint',
+  'openapi.json.endpoint',
+  'openapi.yaml.endpoint',
+]);
+
+/**
+ * The health handlers the main listener serves when a management listener exists (issue #93):
+ * `{status}` with the usual 200/503, whatever `health.details` says, so a stuck main listener stays
+ * detectable. Keyed by route id, to override the handlers the health plugin registered.
+ */
+export function statusOnlyHealthHandlers(healthService: HealthService): Map<string, PluginRoute['handler']> {
+  const evaluated = async (): Promise<PluginResponse> => {
+    const health = await healthService.evaluate();
+    return healthResponse(health.httpStatusCode, { status: health.status }, false);
+  };
+  return new Map<string, PluginRoute['handler']>([
+    ['health.endpoint', evaluated],
+    ['health.ready.endpoint', evaluated],
+    ['health.live.endpoint', async () => healthResponse(200, { status: 'pass' }, false)],
+  ]);
 }
 
 class MetricsRuntimePlugin implements Plugin {
