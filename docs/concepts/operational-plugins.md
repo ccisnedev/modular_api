@@ -92,6 +92,69 @@ environment.
 With docs off, the running service does not serve its contract. Generate clients against a
 development deployment with docs enabled.
 
+### Protected access (since 0.8.5)
+
+`docs`, `health.details` and `metrics` also accept `access: 'protected'` with an `authorize` guard
+that the application supplies, so the framework does not impose an auth scheme:
+
+```ts
+// TypeScript
+import type { OperationalGuard } from '@macss/modular-api';
+
+const opsKey: OperationalGuard = (req) =>
+  req.headers.get('x-ops-key') === process.env.OPS_KEY
+    ? { result: 'allow' }
+    : { result: 'unauthenticated', challenge: 'ApiKey realm="ops"' };
+
+new ModularApi({
+  docs: { access: 'protected', ui: false, authorize: opsKey },
+  health: { details: { access: 'protected', authorize: opsKey } },
+  metrics: { access: 'protected', authorize: scraperGuard },   // a credential for the scraper only
+  operationalChallenge: 'Bearer realm="ops"',                  // used when a guard gives none
+});
+```
+
+```dart
+// Dart
+ModularApi(
+  docs: DocsExposure.protected(authorize: opsKey, ui: false),
+  health: HealthOptions.protected(authorize: opsKey),
+  metrics: MetricsExposure.protected(authorize: scraperGuard),
+);
+```
+
+```python
+# Python
+ModularApi(
+    docs=DocsExposure(access="protected", authorize=ops_key, ui=False),
+    health=HealthOptions(details=ProtectedAccess(authorize=ops_key)),
+    metrics=MetricsExposure(access="protected", authorize=scraper_guard),
+)
+```
+
+| Guard result | Response |
+|---|---|
+| `allow` | The endpoint |
+| `unauthenticated` | 401 with `WWW-Authenticate: <challenge>` (the guard's, else `operationalChallenge`; with neither, 500: a 401 is never sent without the header) |
+| `forbidden` | 403, no `WWW-Authenticate`. Use it for protections that are not credentials, such as an IP allowlist |
+| `notfound` | The same 404 as a path that does not exist |
+| The guard throws or returns something else | 500, no content |
+
+- Every answer of a protected endpoint carries `Cache-Control: no-store`.
+- `/health` with protected details never answers 401/403/404: callers the guard does not allow get
+  the `status`-only document with the normal 200/503, so probes need no credentials.
+- The guard receives an `OperationalRequest`: `method`, `path` (no query string), `headers`
+  (case-insensitive; `get` returns the first value, `getAll` every value) and `remoteAddress`.
+  `remoteAddress` is the direct TCP peer and never comes from `X-Forwarded-For`: behind a proxy it
+  is the proxy's address. In Python, `serve()` disables uvicorn's `proxy_headers`; if you run the
+  app from `build()` under your own server, do the same before relying on `remoteAddress`.
+- For mTLS, terminate it at a proxy that sets a verified identity header and strips any copy sent
+  by the client; the guard checks that header and that `remoteAddress` is the proxy.
+- Swagger UI fetches the spec from the browser, which sends cookies and Basic credentials but not
+  custom headers. With a header token, use `ui: false` and fetch the spec with the token.
+- `metricsEnabled` and `metricsPath` still work (public metrics) but are deprecated in favor of
+  `metrics: { access, path }`; they cannot be combined with `metrics`.
+
 ## Health check endpoint
 
 `GET {basePath}/health` returns an

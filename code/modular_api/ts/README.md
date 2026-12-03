@@ -112,6 +112,25 @@ const api = new ModularApi({
 - Until 0.9.0, leaving either option unset keeps today's behavior and logs a
   deprecation warning. **From 0.9.0 the defaults are `docs: false` and
   `health.details: 'never'`.**
+- Since 0.8.5, `docs`, `health.details` and `metrics` accept
+  `{ access: 'protected', authorize }`. The guard receives an `OperationalRequest`
+  (method, path, case-insensitive headers, direct-peer `remoteAddress`) and returns
+  `allow`, `unauthenticated` (401 with a `WWW-Authenticate` challenge), `forbidden` (403)
+  or `notfound` (404). `metrics: { access, path? }` replaces the deprecated
+  `metricsEnabled` and `metricsPath`.
+
+```ts
+const opsKey: OperationalGuard = (req) =>
+  req.headers.get('x-ops-key') === process.env.OPS_KEY
+    ? { result: 'allow' }
+    : { result: 'unauthenticated', challenge: 'ApiKey realm="ops"' };
+
+new ModularApi({
+  docs: { access: 'protected', ui: false, authorize: opsKey },
+  health: { details: { access: 'protected', authorize: opsKey } },
+  metrics: { access: 'protected', authorize: opsKey },
+});
+```
 
 See [Exposure](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#exposure).
 
