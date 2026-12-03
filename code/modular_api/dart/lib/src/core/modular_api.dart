@@ -105,6 +105,8 @@ class ModularApi {
   /// [health] — Health endpoint options. `/health` is always registered and
   /// public; `HealthDetails.never` returns only `{"status": ...}` with the same
   /// 200/503 codes. An unset `details` means [HealthDetails.never] (since 0.9.0).
+  /// `HealthOptions(probes: true)` also registers `/health/live` (never runs the
+  /// checks) and `/health/ready` (runs them like `/health`), issue #92.
   ModularApi({
     this.basePath = '/api',
     this.title = 'Modular API',
@@ -327,6 +329,7 @@ class ModularApi {
     final operationalPaths = operationalRoutePaths(
       basePath: basePath,
       metricsPath: _exposure.metricsPath,
+      probes: _exposure.healthProbes,
     );
     final pluginHost = await _setUpPlugins(
       port: port,
@@ -375,6 +378,8 @@ class ModularApi {
           policy: tracingOptions.policy,
           excludedRoutes: [
             operationalPaths.healthPath,
+            if (operationalPaths.livePath != null) operationalPaths.livePath!,
+            if (operationalPaths.readyPath != null) operationalPaths.readyPath!,
             operationalPaths.docsPath,
             operationalPaths.openApiJsonPath,
             operationalPaths.openApiYamlPath,
@@ -396,6 +401,8 @@ class ModularApi {
         traceFieldFormatter: tracing?.traceFieldFormatter,
         excludedRoutes: [
           operationalPaths.healthPath,
+          if (operationalPaths.livePath != null) operationalPaths.livePath!,
+          if (operationalPaths.readyPath != null) operationalPaths.readyPath!,
           operationalPaths.docsPath,
           operationalPaths.openApiJsonPath,
           operationalPaths.openApiYamlPath,
@@ -456,6 +463,10 @@ class ModularApi {
     // URLs are printed only for endpoints that are registered.
     stdout.writeln('Operational endpoints: ${_exposure.describe()}');
     stdout.writeln('Health on http://localhost:${managedServer.port}${operationalPaths.healthPath}');
+    if (operationalPaths.livePath != null && operationalPaths.readyPath != null) {
+      stdout.writeln('Liveness → http://localhost:${managedServer.port}${operationalPaths.livePath}');
+      stdout.writeln('Readiness → http://localhost:${managedServer.port}${operationalPaths.readyPath}');
+    }
     if (_exposure.docsRegistered) {
       if (_exposure.docsUi) {
         stdout.writeln('Docs on http://localhost:${managedServer.port}${operationalPaths.docsPath}');

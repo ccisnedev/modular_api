@@ -79,14 +79,21 @@ class HealthOptions {
   /// `null` for [HealthOptions.protected].
   final HealthDetails? details;
 
+  /// Registers `/health/live` and `/health/ready` for orchestrator probes (issue #92). Liveness
+  /// never runs the registered checks; readiness runs them like `/health`. Both are public and
+  /// follow the details exposure. Default: `false`.
+  final bool probes;
+
   final OperationalGuard? _authorize;
 
-  const HealthOptions({this.details}) : _authorize = null;
+  const HealthOptions({this.details, this.probes = false}) : _authorize = null;
 
   /// The full document only when [authorize] returns [GuardResult.allow]. Anyone else, and a guard
   /// that fails, gets `{"status": ...}` with the normal 200/503: a probe never sees 401, 403 or 404.
-  const HealthOptions.protected({required OperationalGuard authorize})
-      : details = null,
+  const HealthOptions.protected({
+    required OperationalGuard authorize,
+    this.probes = false,
+  })  : details = null,
         _authorize = authorize;
 }
 
@@ -119,6 +126,9 @@ class OperationalExposure {
   /// The guard of protected health details, or `null`.
   final OperationalGuard? healthGuard;
 
+  /// Whether `/health/live` and `/health/ready` are registered.
+  final bool healthProbes;
+
   /// Path of `/metrics` relative to `basePath`, or `null` when metrics are off.
   final String? metricsPath;
 
@@ -133,6 +143,7 @@ class OperationalExposure {
     required this.docsAccess,
     required this.healthDetails,
     required this.healthGuard,
+    required this.healthProbes,
     required this.metricsPath,
     required this.metricsAccess,
     required this.challenge,
@@ -216,6 +227,7 @@ OperationalExposure resolveOperationalExposure({
     docsAccess: docsAccess,
     healthDetails: details,
     healthGuard: healthGuard,
+    healthProbes: health?.probes ?? false,
     metricsPath: path,
     metricsAccess: metricsAccess,
     challenge: operationalChallenge,
