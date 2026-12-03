@@ -8,6 +8,7 @@ server root.
 | Endpoint | Method | Path (example with `basePath: '/api/v1'`) | Default |
 |---|---|---|---|
 | Health | GET | `/api/v1/health` | always on; detail controlled by `health.details` |
+| Liveness / readiness | GET | `/api/v1/health/live`, `/api/v1/health/ready` | opt-in (`health.probes`) |
 | Swagger UI / docs | GET | `/api/v1/docs` | on unless `docs` turns it off (off from 0.9.0) |
 | OpenAPI JSON | GET | `/api/v1/openapi.json` | same as docs |
 | OpenAPI YAML | GET | `/api/v1/openapi.yaml` | same as docs |
@@ -217,6 +218,34 @@ All checks run in parallel; the overall status is worst-status-wins:
 | Any `fail` | `fail` | 503 |
 
 A check that throws or exceeds its timeout is marked `fail`.
+
+### Liveness and readiness probes (since 0.9.2)
+
+Orchestrators ask two different questions. A failed **liveness** probe restarts the container; a
+failed **readiness** probe only takes it out of the load balancer. If `/health` (which runs every
+dependency check) is the liveness probe and a shared database goes down, every replica is restarted
+in a loop, and restarting does not bring the database back (issue #92).
+
+`health: { probes: true }` registers two more endpoints (default `false`: neither is registered):
+
+| Endpoint | Runs the checks | Status |
+|---|---|---|
+| `{basePath}/health/live` | Never | Always 200 `{"status": "pass"}` while the process can answer |
+| `{basePath}/health/ready` | Yes, like `/health` | 200 / 503, mapped like `/health` |
+
+- `/health` keeps its behavior, so existing probe configurations do not change.
+- Both endpoints are public and follow `health.details`: with `'never'` they return only `status`;
+  with `'always'` (or a guard that allows the caller) `/health/live` adds `version` and
+  `releaseId` and `/health/ready` returns the full document.
+- They are excluded from HTTP metrics and request logging, like `/health`.
+
+```yaml
+# Kubernetes
+livenessProbe:
+  httpGet: { path: /api/v1/health/live, port: 8080 }
+readinessProbe:
+  httpGet: { path: /api/v1/health/ready, port: 8080 }
+```
 
 ## Docs and OpenAPI endpoints
 
