@@ -27,6 +27,9 @@ const OFFICIAL_PLUGIN_HOST_RANGE = '>=0.1.0 <0.2.0';
 
 export interface OperationalRoutePaths {
   healthPath: string;
+  /** Present only when `health.probes` is on (issue #92). */
+  livePath?: string;
+  readyPath?: string;
   docsPath: string;
   openApiJsonPath: string;
   openApiYamlPath: string;
@@ -42,7 +45,7 @@ interface BuildRuntimePluginsOptions {
   servers?: Array<{ url: string; description?: string }>;
   healthService: HealthService;
   /** Docs, health and metrics exposure (issue #90). */
-  exposure: Pick<OperationalExposure, 'docs' | 'healthDetails' | 'challenge'>;
+  exposure: Pick<OperationalExposure, 'docs' | 'healthDetails' | 'healthProbes' | 'challenge'>;
   graphql?: GraphqlOptions;
   metrics?: {
     path: string;
@@ -61,9 +64,10 @@ interface OpenApiSpecCapabilityValue {
   specUrl: string;
 }
 
-export function operationalRoutePaths(basePath: string, metricsPath?: string): OperationalRoutePaths {
+export function operationalRoutePaths(basePath: string, metricsPath?: string, probes = false): OperationalRoutePaths {
   return {
     healthPath: joinPath(basePath, '/health'),
+    ...(probes ? { livePath: joinPath(basePath, '/health/live'), readyPath: joinPath(basePath, '/health/ready') } : {}),
     docsPath: joinPath(basePath, '/docs'),
     openApiJsonPath: joinPath(basePath, '/openapi.json'),
     openApiYamlPath: joinPath(basePath, '/openapi.yaml'),
@@ -96,12 +100,19 @@ export function mergePluginRoutesIntoSpec(
 
 export function buildRuntimePlugins(options: BuildRuntimePluginsOptions): Plugin[] {
   const plugins: Plugin[] = [
-    new HealthRuntimePlugin(options.healthService, options.exposure.healthDetails),
+    new HealthRuntimePlugin(options.healthService, options.exposure.healthDetails, options.exposure.healthProbes),
     new GraphqlRuntimePlugin(options.graphql, options.healthService),
   ];
 
   if (options.metrics) {
-    plugins.push(new MetricsRuntimePlugin(options.basePath, options.metrics, options.exposure.challenge));
+    plugins.push(
+      new MetricsRuntimePlugin(
+        options.basePath,
+        options.metrics,
+        options.exposure.challenge,
+        options.exposure.healthProbes,
+      ),
+    );
   }
 
   plugins.push(
@@ -134,28 +145,62 @@ class HealthRuntimePlugin implements Plugin {
   constructor(
     private readonly healthService: HealthService,
     private readonly details: OperationalExposure['healthDetails'],
+    private readonly probes: boolean,
   ) {}
 
   setup(host: PluginHost): void {
+    const evaluated = async (context: PluginRequestContext): Promise<PluginResponse> => {
+      const showDetails = await this.showDetails(context);
+      const health = await this.healthService.evaluate();
+      return this.respond(health.httpStatusCode, showDetails ? health.toJson() : { status: health.status });
+    };
+
     host.registerRoute({
       id: 'health.endpoint',
       method: 'GET',
       path: '/health',
       visibility: 'operational',
+      handler: evaluated,
+    });
+
+    if (!this.probes) {
+      return;
+    }
+
+    // Liveness answers whether the process can serve a request. It never runs the registered checks:
+    // a shared dependency that is down must not make the orchestrator restart every replica (#92).
+    host.registerRoute({
+      id: 'health.live.endpoint',
+      method: 'GET',
+      path: '/health/live',
+      visibility: 'operational',
       handler: async (context) => {
         const showDetails = await this.showDetails(context);
-        const health = await this.healthService.evaluate();
-        return {
-          status: health.httpStatusCode,
-          contentType: 'application/health+json; charset=utf-8',
-          // The answer depends on the caller's credentials, so no cache may reuse it for someone else.
-          ...(typeof this.details === 'string' ? {} : { headers: { 'Cache-Control': 'no-store' } }),
-          // `status` is the only required field of the format (draft-inadarei-api-health-check);
-          // version, release id and check output stay private unless details are exposed (#90).
-          body: showDetails ? health.toJson() : { status: health.status },
-        };
+        const { version, releaseId } = this.healthService;
+        return this.respond(200, showDetails ? { status: 'pass', version, releaseId } : { status: 'pass' });
       },
     });
+
+    // Readiness answers whether the instance should receive traffic: the checks, like /health.
+    host.registerRoute({
+      id: 'health.ready.endpoint',
+      method: 'GET',
+      path: '/health/ready',
+      visibility: 'operational',
+      handler: evaluated,
+    });
+  }
+
+  private respond(status: number, body: Record<string, unknown>): PluginResponse {
+    return {
+      status,
+      contentType: 'application/health+json; charset=utf-8',
+      // The answer depends on the caller's credentials, so no cache may reuse it for someone else.
+      ...(typeof this.details === 'string' ? {} : { headers: { 'Cache-Control': 'no-store' } }),
+      // `status` is the only required field of the format (draft-inadarei-api-health-check);
+      // version, release id and check output stay private unless details are exposed (#90).
+      body,
+    };
   }
 
   /**
@@ -188,6 +233,7 @@ class MetricsRuntimePlugin implements Plugin {
     private readonly basePath: string,
     private readonly options: BuildRuntimePluginsOptions['metrics'],
     private readonly challenge: string | undefined,
+    private readonly healthProbes: boolean,
   ) {}
 
   setup(host: PluginHost): void {
@@ -195,11 +241,12 @@ class MetricsRuntimePlugin implements Plugin {
       return;
     }
 
-    const paths = operationalRoutePaths(this.basePath, this.options.path);
+    const paths = operationalRoutePaths(this.basePath, this.options.path, this.healthProbes);
     const configuredExcluded = this.options.excludedRoutes.map((route) => joinPath(this.basePath, route));
     const excludedRoutes = [...new Set([
       ...configuredExcluded,
       paths.healthPath,
+      ...(paths.livePath && paths.readyPath ? [paths.livePath, paths.readyPath] : []),
       paths.docsPath,
       paths.openApiJsonPath,
       paths.openApiYamlPath,
