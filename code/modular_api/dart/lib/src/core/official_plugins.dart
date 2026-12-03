@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:modular_api/src/core/health/health_check.dart' show HealthStatus;
 import 'package:modular_api/src/core/health/health_service.dart';
 import 'package:modular_api/src/core/metrics/metric.dart';
 import 'package:modular_api/src/core/metrics/metric_registry.dart';
@@ -19,6 +20,10 @@ const _officialPluginHostRange = '>=0.1.0 <0.2.0';
 
 class OperationalRoutePaths {
   final String healthPath;
+
+  /// Present only when `health.probes` is on (issue #92).
+  final String? livePath;
+  final String? readyPath;
   final String docsPath;
   final String openApiJsonPath;
   final String openApiYamlPath;
@@ -26,6 +31,8 @@ class OperationalRoutePaths {
 
   const OperationalRoutePaths({
     required this.healthPath,
+    this.livePath,
+    this.readyPath,
     required this.docsPath,
     required this.openApiJsonPath,
     required this.openApiYamlPath,
@@ -36,9 +43,12 @@ class OperationalRoutePaths {
 OperationalRoutePaths operationalRoutePaths({
   required String basePath,
   String? metricsPath,
+  bool probes = false,
 }) {
   return OperationalRoutePaths(
     healthPath: _joinPath(basePath, '/health'),
+    livePath: probes ? _joinPath(basePath, '/health/live') : null,
+    readyPath: probes ? _joinPath(basePath, '/health/ready') : null,
     docsPath: _joinPath(basePath, '/docs'),
     openApiJsonPath: _joinPath(basePath, '/openapi.json'),
     openApiYamlPath: _joinPath(basePath, '/openapi.yaml'),
@@ -92,6 +102,7 @@ Future<List<Plugin>> buildRuntimePlugins({
       healthService: healthService,
       details: exposure.healthDetails,
       guard: exposure.healthGuard,
+      probes: exposure.healthProbes,
     ),
   ];
 
@@ -121,6 +132,7 @@ Future<List<Plugin>> buildRuntimePlugins({
         excludedRoutes: excludedMetricsRoutes,
         access: exposure.metricsAccess,
         challenge: exposure.challenge,
+        healthProbes: exposure.healthProbes,
       ),
     );
   }
@@ -162,11 +174,36 @@ class _HealthRuntimePlugin implements Plugin {
   /// The guard of protected details, or `null` when [details] is fixed.
   final OperationalGuard? guard;
 
+  /// Registers `/health/live` and `/health/ready` too (issue #92).
+  final bool probes;
+
   const _HealthRuntimePlugin({
     required this.healthService,
     required this.details,
     required this.guard,
+    required this.probes,
   });
+
+  Response _respond(int status, Map<String, dynamic> body) => Response(
+        status,
+        // `status` is the only required field of the format (draft-inadarei-api-health-check);
+        // version, release id and check output stay private unless details are exposed (#90).
+        body: jsonEncode(body),
+        headers: {
+          'content-type': 'application/health+json; charset=utf-8',
+          // The answer depends on the caller's credentials, so no cache may reuse it for someone else.
+          if (guard != null) 'cache-control': 'no-store',
+        },
+      );
+
+  Future<Response> _evaluated(PluginRequestContext context) async {
+    final showDetails = await _showDetails(context);
+    final health = await healthService.evaluate();
+    return _respond(
+      health.httpStatusCode,
+      showDetails ? health.toJson() : {'status': health.status.toJson()},
+    );
+  }
 
   /// Protected details never turn into 401/403/404: a probe without credentials still gets the
   /// status. A guard that fails also yields the status only, logged, instead of a 500 that would
@@ -205,25 +242,45 @@ class _HealthRuntimePlugin implements Plugin {
         method: 'GET',
         path: '/health',
         visibility: 'operational',
+        handler: _evaluated,
+      ),
+    );
+
+    if (!probes) return;
+
+    // Liveness answers whether the process can serve a request. It never runs the registered
+    // checks: a shared dependency that is down must not make the orchestrator restart every
+    // replica (#92).
+    host.registerRoute(
+      PluginRoute(
+        id: 'health.live.endpoint',
+        method: 'GET',
+        path: '/health/live',
+        visibility: 'operational',
         handler: (context) async {
           final showDetails = await _showDetails(context);
-          final health = await healthService.evaluate();
-          return Response(
-            health.httpStatusCode,
-            // `status` is the only required field of the format (draft-inadarei-api-health-check);
-            // version, release id and check output stay private unless details are exposed (#90).
-            body: jsonEncode(
-              showDetails
-                  ? health.toJson()
-                  : {'status': health.status.toJson()},
-            ),
-            headers: {
-              'content-type': 'application/health+json; charset=utf-8',
-              // The answer depends on the caller's credentials, so no cache may reuse it for someone else.
-              if (guard != null) 'cache-control': 'no-store',
-            },
+          return _respond(
+            200,
+            showDetails
+                ? {
+                    'status': HealthStatus.pass.toJson(),
+                    'version': healthService.version,
+                    'releaseId': healthService.releaseId,
+                  }
+                : {'status': HealthStatus.pass.toJson()},
           );
         },
+      ),
+    );
+
+    // Readiness answers whether the instance should receive traffic: the checks, like /health.
+    host.registerRoute(
+      PluginRoute(
+        id: 'health.ready.endpoint',
+        method: 'GET',
+        path: '/health/ready',
+        visibility: 'operational',
+        handler: _evaluated,
       ),
     );
   }
@@ -240,6 +297,7 @@ class _MetricsRuntimePlugin implements Plugin {
   final List<String> excludedRoutes;
   final ResolvedAccess access;
   final String? challenge;
+  final bool healthProbes;
 
   const _MetricsRuntimePlugin({
     required this.basePath,
@@ -252,6 +310,7 @@ class _MetricsRuntimePlugin implements Plugin {
     required this.excludedRoutes,
     required this.access,
     required this.challenge,
+    this.healthProbes = false,
   });
 
   @override
@@ -264,10 +323,16 @@ class _MetricsRuntimePlugin implements Plugin {
 
   @override
   void setup(PluginHost host) {
-    final paths = operationalRoutePaths(basePath: basePath, metricsPath: metricsPath);
+    final paths = operationalRoutePaths(
+      basePath: basePath,
+      metricsPath: metricsPath,
+      probes: healthProbes,
+    );
     final allExcludedRoutes = <String>{
       ...excludedRoutes.map((route) => _joinPath(basePath, route)),
       paths.healthPath,
+      if (paths.livePath != null) paths.livePath!,
+      if (paths.readyPath != null) paths.readyPath!,
       paths.docsPath,
       paths.openApiJsonPath,
       paths.openApiYamlPath,
