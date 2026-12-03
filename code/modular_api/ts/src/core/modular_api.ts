@@ -30,6 +30,7 @@ import {
   resolveOperationalExposure,
   type DocsOption,
   type HealthOptions,
+  type MetricsOption,
   type OperationalExposure,
 } from './operational_exposure';
 
@@ -53,6 +54,7 @@ export interface ModularApiOptions {
   /**
    * Exposure of `/docs`, `/openapi.json` and `/openapi.yaml` (issue #90, ADR-0007).
    * `false` does not register them. `{ access: 'public', ui: false }` serves the spec without Swagger UI.
+   * `{ access: 'protected', authorize }` serves them only when the guard allows the caller.
    *
    * Default today: public, with a deprecation warning at startup. From 0.9.0: `false`.
    */
@@ -60,14 +62,26 @@ export interface ModularApiOptions {
   /**
    * Health endpoint options (issue #90, ADR-0007). `/health` is always registered and public;
    * `details: 'never'` returns only `{"status": ...}` with the same 200/503 codes.
+   * `details: { access: 'protected', authorize }` returns the full document only to allowed callers.
    *
    * Default today: `details: 'always'`, with a deprecation warning at startup. From 0.9.0: `'never'`.
    */
   health?: HealthOptions;
-  /** Opt-in Prometheus metrics endpoint. Default: false */
+  /**
+   * Prometheus endpoint and HTTP metrics (issue #90, ADR-0007). Default: false.
+   * `{ access: 'public' }` or `{ access: 'protected', authorize }`, with an optional `path` (default '/metrics').
+   */
+  metrics?: MetricsOption;
+  /** @deprecated Use `metrics: { access: 'public' }`. Cannot be combined with `metrics`. */
   metricsEnabled?: boolean;
-  /** Path for the metrics endpoint. Default: '/metrics' */
+  /** @deprecated Use `metrics: { access, path }`. Cannot be combined with `metrics`. */
   metricsPath?: string;
+  /**
+   * Default `WWW-Authenticate` challenge (e.g. `'Bearer realm="ops"'`) for a guard that answers
+   * `{ result: 'unauthenticated' }` without its own. With neither, that request fails with 500:
+   * a 401 is never sent without the header (RFC 9110 §15.5.2).
+   */
+  operationalChallenge?: string;
   /** Routes excluded from instrumentation. Default: ['/metrics', '/health', '/docs'] */
   excludedMetricsRoutes?: string[];
   /**
@@ -182,7 +196,14 @@ export class ModularApi {
       this.jsonBodyLimit = '100kb';
     }
     // Validated first: an invalid exposure must stop the API before anything else is built.
-    this.exposure = resolveOperationalExposure(options.docs, options.health);
+    this.exposure = resolveOperationalExposure({
+      docs: options.docs,
+      health: options.health,
+      metrics: options.metrics,
+      metricsEnabled: options.metricsEnabled,
+      metricsPath: options.metricsPath,
+      operationalChallenge: options.operationalChallenge,
+    });
     this.title = options.title ?? 'Modular API';
     this.version = options.version ?? 'x.y.z';
 
@@ -192,8 +213,8 @@ export class ModularApi {
     });
 
     // Metrics setup
-    this.metricsEnabled = options.metricsEnabled ?? false;
-    this.metricsPath = options.metricsPath ?? '/metrics';
+    this.metricsEnabled = this.exposure.metrics !== false;
+    this.metricsPath = this.exposure.metrics === false ? '/metrics' : this.exposure.metrics.path;
     this.excludedMetricsRoutes = options.excludedMetricsRoutes ?? ['/metrics', '/health', '/docs'];
 
     // Logging
@@ -316,7 +337,7 @@ export class ModularApi {
         exposure: this.exposure,
         graphql: this.graphql,
         metrics:
-          this.metricsEnabled &&
+          this.exposure.metrics !== false &&
           this.metricRegistry &&
           this.httpRequestsTotal &&
           this.httpRequestsInFlight &&
@@ -328,6 +349,7 @@ export class ModularApi {
                 requestsInFlight: this.httpRequestsInFlight,
                 requestDuration: this.httpRequestDuration,
                 excludedRoutes: this.excludedMetricsRoutes,
+                access: this.exposure.metrics.access,
               }
             : undefined,
       }),
@@ -479,7 +501,7 @@ export class ModularApi {
         const resolvedPort = typeof address === 'object' && address ? address.port : port;
         // The effective exposure, so a misconfiguration shows at deploy time (issue #90).
         // URLs are printed only for endpoints that are registered.
-        console.log(`Operational endpoints: ${describeOperationalExposure(this.exposure, this.metricsEnabled)}`);
+        console.log(`Operational endpoints: ${describeOperationalExposure(this.exposure)}`);
         console.log(`Health → http://localhost:${resolvedPort}${operationalPaths.healthPath}`);
         if (this.exposure.docs !== false) {
           if (this.exposure.docs.ui) {
