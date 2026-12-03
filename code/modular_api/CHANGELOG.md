@@ -5,7 +5,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* **dart:** /docs, /openapi.json and /openapi.yaml are not registered unless docs is set, and /health returns only {"status": ...} unless health.details is set. Restore the 0.8.x behavior with
+* **dart:** /docs, /openapi.json and /openapi.yaml are not registered unless docs is set, and /health returns only {"status": ...} unless health.details is set. Restore the 0.8.x behavior with docs: const DocsExposure.public() and health: const HealthOptions(details: HealthDetails.always). docsDefaultWarning and healthDetailsDefaultWarning are removed.
 * **py:** /docs, /openapi.json and /openapi.yaml are not registered unless docs is set, and /health returns only {"status": ...} unless health.details is set. Restore the 0.8.x behavior with docs=DocsExposure() and health=HealthOptions(details="always"). DOCS_DEFAULT_WARNING and HEALTH_DETAILS_DEFAULT_WARNING are no longer exported.
 * **ts:** /docs, /openapi.json and /openapi.yaml are not registered unless docs is set, and /health returns only {"status": ...} unless health.details is set. Restore the 0.8.x behavior with docs: { access: 'public' } and health: { details: 'always' }.
 
