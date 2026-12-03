@@ -19,7 +19,22 @@ export { InputValidationError } from './core/input_validation_error';
 // Main orchestrator
 export { ModularApi } from './core/modular_api';
 export type { ModularApiOptions } from './core/modular_api';
-export type { DocsExposure, DocsOption, HealthDetails, HealthOptions } from './core/operational_exposure';
+export type {
+  DocsExposure,
+  DocsOption,
+  HealthDetails,
+  HealthOptions,
+  MetricsExposure,
+  MetricsOption,
+  ProtectedAccess,
+  PublicAccess,
+} from './core/operational_exposure';
+export type {
+  GuardResult,
+  OperationalGuard,
+  OperationalHeaders,
+  OperationalRequest,
+} from './core/operational_guard';
 export { resolvedRoute, RESOLVED_ROUTE_LOCALS_KEY } from './core/resolved_route';
 export type { ResolvedRoute } from './core/resolved_route';
 export { HOST_API_VERSION, PluginHostError } from './core/plugin';

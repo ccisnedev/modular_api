@@ -7,8 +7,20 @@ import type { Counter, Gauge, Histogram } from './metrics/metric';
 import { metricsMiddleware } from './metrics/metrics_middleware';
 import type { MetricRegistry } from './metrics/metric_registry';
 import { apiRegistry } from './registry';
-import type { CapabilityHandle, Plugin, PluginHost, PluginManifest, RegisteredPluginRouteView } from './plugin';
-import type { HealthDetails, OperationalExposure } from './operational_exposure';
+import {
+  FALL_THROUGH_TO_NOT_FOUND,
+  nativeRequestOf,
+  type CapabilityHandle,
+  type Plugin,
+  type PluginHost,
+  type PluginManifest,
+  type PluginRequestContext,
+  type PluginResponse,
+  type PluginRoute,
+  type RegisteredPluginRouteView,
+} from './plugin';
+import { isValidChallenge, type OperationalExposure, type ResolvedAccess } from './operational_exposure';
+import { evaluateGuard, operationalRequestFrom, type GuardResult, type OperationalGuard, type OperationalRequest } from './operational_guard';
 
 const OPENAPI_SPEC_CAPABILITY_ID = 'modular_api.openapi.spec';
 const OFFICIAL_PLUGIN_HOST_RANGE = '>=0.1.0 <0.2.0';
@@ -28,8 +40,8 @@ interface BuildRuntimePluginsOptions {
   port: number;
   servers?: Array<{ url: string; description?: string }>;
   healthService: HealthService;
-  /** Docs and health exposure (issue #90). */
-  exposure: Pick<OperationalExposure, 'docs' | 'healthDetails'>;
+  /** Docs, health and metrics exposure (issue #90). */
+  exposure: Pick<OperationalExposure, 'docs' | 'healthDetails' | 'challenge'>;
   graphql?: GraphqlOptions;
   metrics?: {
     path: string;
@@ -38,6 +50,7 @@ interface BuildRuntimePluginsOptions {
     requestsInFlight: Gauge;
     requestDuration: Histogram;
     excludedRoutes: string[];
+    access: ResolvedAccess;
   };
 }
 
@@ -87,7 +100,7 @@ export function buildRuntimePlugins(options: BuildRuntimePluginsOptions): Plugin
   ];
 
   if (options.metrics) {
-    plugins.push(new MetricsRuntimePlugin(options.basePath, options.metrics));
+    plugins.push(new MetricsRuntimePlugin(options.basePath, options.metrics, options.exposure.challenge));
   }
 
   plugins.push(
@@ -97,12 +110,13 @@ export function buildRuntimePlugins(options: BuildRuntimePluginsOptions): Plugin
       version: options.version,
       port: options.port,
       servers: options.servers,
-      serveRoutes: options.exposure.docs !== false,
+      access: options.exposure.docs === false ? false : options.exposure.docs.access,
+      challenge: options.exposure.challenge,
     }),
   );
 
   if (options.exposure.docs !== false && options.exposure.docs.ui) {
-    plugins.push(new DocsRuntimePlugin());
+    plugins.push(new DocsRuntimePlugin(options.exposure.docs.access, options.exposure.challenge));
   }
 
   return plugins;
@@ -118,7 +132,7 @@ class HealthRuntimePlugin implements Plugin {
 
   constructor(
     private readonly healthService: HealthService,
-    private readonly details: HealthDetails,
+    private readonly details: OperationalExposure['healthDetails'],
   ) {}
 
   setup(host: PluginHost): void {
@@ -127,17 +141,37 @@ class HealthRuntimePlugin implements Plugin {
       method: 'GET',
       path: '/health',
       visibility: 'operational',
-      handler: async () => {
+      handler: async (context) => {
+        const showDetails = await this.showDetails(context);
         const health = await this.healthService.evaluate();
         return {
           status: health.httpStatusCode,
           contentType: 'application/health+json; charset=utf-8',
+          // The answer depends on the caller's credentials, so no cache may reuse it for someone else.
+          ...(typeof this.details === 'string' ? {} : { headers: { 'Cache-Control': 'no-store' } }),
           // `status` is the only required field of the format (draft-inadarei-api-health-check);
           // version, release id and check output stay private unless details are exposed (#90).
-          body: this.details === 'always' ? health.toJson() : { status: health.status },
+          body: showDetails ? health.toJson() : { status: health.status },
         };
       },
     });
+  }
+
+  /**
+   * Protected details never turn into 401/403/404: a probe without credentials still gets the status.
+   * A guard that fails also yields the status only, logged, instead of a 500 that would read as down.
+   */
+  private async showDetails(context: PluginRequestContext): Promise<boolean> {
+    if (typeof this.details === 'string') {
+      return this.details === 'always';
+    }
+    try {
+      const decision = await evaluateGuard(this.details.authorize, requestForGuard(context));
+      return decision.result === 'allow';
+    } catch (error) {
+      context.logger?.error('Operational guard failed; serving /health without details', { error: String(error) });
+      return false;
+    }
   }
 }
 
@@ -152,6 +186,7 @@ class MetricsRuntimePlugin implements Plugin {
   constructor(
     private readonly basePath: string,
     private readonly options: BuildRuntimePluginsOptions['metrics'],
+    private readonly challenge: string | undefined,
   ) {}
 
   setup(host: PluginHost): void {
@@ -193,11 +228,11 @@ class MetricsRuntimePlugin implements Plugin {
       method: 'GET',
       path: this.options.path,
       visibility: 'operational',
-      handler: () => ({
+      handler: guarded(this.options.access, this.challenge, () => ({
         status: 200,
         contentType: 'text/plain; version=0.0.4; charset=utf-8',
         body: this.options?.registry.serialize(),
-      }),
+      })),
     });
   }
 }
@@ -218,7 +253,8 @@ class OpenApiRuntimePlugin implements Plugin {
       port: number;
       servers?: Array<{ url: string; description?: string }>;
       /** `false` with `docs: false`: the spec is still built for other plugins, but not served. */
-      serveRoutes: boolean;
+      access: ResolvedAccess | false;
+      challenge: string | undefined;
     },
   ) {}
 
@@ -239,7 +275,8 @@ class OpenApiRuntimePlugin implements Plugin {
       value: { spec, yaml, specUrl },
     });
 
-    if (!this.options.serveRoutes) {
+    const access = this.options.access;
+    if (access === false) {
       return;
     }
 
@@ -248,11 +285,11 @@ class OpenApiRuntimePlugin implements Plugin {
       method: 'GET',
       path: '/openapi.json',
       visibility: 'operational',
-      handler: () => ({
+      handler: guarded(access, this.options.challenge, () => ({
         status: 200,
         contentType: 'application/json; charset=utf-8',
         body: spec,
-      }),
+      })),
     });
 
     host.registerRoute({
@@ -260,11 +297,11 @@ class OpenApiRuntimePlugin implements Plugin {
       method: 'GET',
       path: '/openapi.yaml',
       visibility: 'operational',
-      handler: () => ({
+      handler: guarded(access, this.options.challenge, () => ({
         status: 200,
         contentType: 'application/x-yaml; charset=utf-8',
         body: yaml,
-      }),
+      })),
     });
   }
 }
@@ -276,6 +313,11 @@ class DocsRuntimePlugin implements Plugin {
     version: '0.1.0',
     hostApiVersion: OFFICIAL_PLUGIN_HOST_RANGE,
   };
+
+  constructor(
+    private readonly access: ResolvedAccess,
+    private readonly challenge: string | undefined,
+  ) {}
 
   setup(host: PluginHost): void {
     const specCapability = host.requireCapability(OPENAPI_SPEC_CAPABILITY_ID) as CapabilityHandle<OpenApiSpecCapabilityValue>;
@@ -289,13 +331,63 @@ class DocsRuntimePlugin implements Plugin {
       method: 'GET',
       path: '/docs',
       visibility: 'operational',
-      handler: () => ({
+      handler: guarded(this.access, this.challenge, () => ({
         status: 200,
         contentType: 'text/html; charset=utf-8',
         body: html,
-      }),
+      })),
     });
   }
+}
+
+/**
+ * Wraps an operational handler with its access. Public handlers are returned unchanged. A protected
+ * one runs the guard first; a guard that throws or misbehaves propagates to the 500 handler, so the
+ * endpoint's content is never served by mistake.
+ */
+function guarded(
+  access: ResolvedAccess,
+  defaultChallenge: string | undefined,
+  handler: () => PluginResponse,
+): PluginRoute['handler'] {
+  if (access.access === 'public') {
+    return handler;
+  }
+  const authorize: OperationalGuard = access.authorize;
+  return async (context) => {
+    const decision: GuardResult = await evaluateGuard(authorize, requestForGuard(context));
+    // Every answer of a protected endpoint depends on the caller's credentials (RFC 9111 §5.2.2.5).
+    const noStore = { 'Cache-Control': 'no-store' };
+    switch (decision.result) {
+      case 'allow': {
+        const response = handler();
+        return { ...response, headers: { ...response.headers, ...noStore } };
+      }
+      case 'unauthenticated': {
+        // RFC 9110 §15.5.2: a 401 MUST carry WWW-Authenticate. The framework never invents a scheme.
+        const challenge = decision.challenge ?? defaultChallenge;
+        if (!isValidChallenge(challenge)) {
+          throw new Error(
+            "[modular_api] An operational guard returned 'unauthenticated' without a valid challenge, and no " +
+              '`operationalChallenge` is configured. A 401 without WWW-Authenticate is not sent.',
+          );
+        }
+        return { status: 401, headers: { 'WWW-Authenticate': challenge, ...noStore }, body: { error: 'Unauthorized' } };
+      }
+      case 'forbidden':
+        return { status: 403, headers: noStore, body: { error: 'Forbidden' } };
+      case 'notfound':
+        return FALL_THROUGH_TO_NOT_FOUND;
+    }
+  };
+}
+
+function requestForGuard(context: PluginRequestContext): OperationalRequest {
+  const req = nativeRequestOf(context);
+  if (!req) {
+    throw new Error('[modular_api] The native request is not available to the operational guard.');
+  }
+  return operationalRequestFrom(req);
 }
 
 function normalizeBasePath(basePath: string): string {
