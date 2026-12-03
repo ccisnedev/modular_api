@@ -23,8 +23,9 @@ Usage::
 from __future__ import annotations
 
 import inspect
+import warnings
 from contextlib import asynccontextmanager
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from starlette.applications import Starlette
 from starlette.routing import Mount, Route, Router
@@ -43,6 +44,13 @@ from modular_api.core.metrics.metric import Counter, Gauge, Histogram
 from modular_api.core.metrics.metric_registry import MetricRegistry, MetricsRegistrar
 from modular_api.core._body_limit import parse_body_limit
 from modular_api.core.module_builder import ModuleBuilder
+from modular_api.core.operational_exposure import (
+    DocsExposure,
+    HealthOptions,
+    OperationalExposure,
+    describe_operational_exposure,
+    resolve_operational_exposure,
+)
 from modular_api.core.official_plugins import (
     OperationalRoutePaths,
     build_runtime_plugins,
@@ -81,6 +89,8 @@ class ModularApi:
         graphql: GraphqlOptions | None = None,
         tracing: TracingOptions | None = None,
         json_body_limit: int | str | None = None,
+        docs: Literal[False] | DocsExposure | None = None,
+        health: HealthOptions | None = None,
     ) -> None:
         """Create the application.
 
@@ -89,7 +99,17 @@ class ModularApi:
         A body over the limit is rejected with 413. ``None`` (the default) means no limit. A use
         case can override it with ``ModuleBuilder.usecase(json_body_limit=...)``. An invalid or
         negative value raises ``ValueError``.
+
+        ``docs`` and ``health`` decide what the operational endpoints expose (issue #90, ADR-0007).
+        ``docs=False`` does not register ``/docs``, ``/openapi.json`` or ``/openapi.yaml``;
+        ``DocsExposure(ui=False)`` serves the spec without Swagger UI. ``HealthOptions(details="never")``
+        makes ``/health`` return only ``{"status": ...}`` with the same 200/503 codes. ``None`` (unset)
+        keeps today's behavior (docs public, health details ``"always"``) and emits a warning at build
+        time; from 0.9.0 the defaults are ``docs=False`` and ``details="never"``. Any other value
+        raises ``ValueError`` here, so an invalid exposure never falls back to public.
         """
+        # Validated first: an invalid exposure must stop the API before anything else is built.
+        self._exposure: OperationalExposure = resolve_operational_exposure(docs, health)
         # Validated now, so a bad value fails at construction, not on the first request.
         if json_body_limit is not None:
             parse_body_limit(json_body_limit)
@@ -182,13 +202,16 @@ class ModularApi:
     def build(self, *, port: int = 8000) -> Starlette:
         """Assemble and return the Starlette ASGI application.
 
-        Auto-mounts /health, /openapi.json, /openapi.yaml, and
-        (when metrics are enabled) the metrics endpoint.
+        Auto-mounts /health, the metrics endpoint when enabled, and /docs, /openapi.json and
+        /openapi.yaml unless ``docs=False`` (Swagger UI unless ``DocsExposure(ui=False)``).
         """
         operational_paths = operational_route_paths(
             self._base_path,
             self._metrics_path if self._metrics_enabled else None,
         )
+        # In build(), not serve(): both paths (serve() and a hand-run ASGI server) get the warning.
+        for message in self._exposure.warnings:
+            warnings.warn(message, FutureWarning, stacklevel=2)
         runtime_plugins = [
             *self._plugins,
             *build_runtime_plugins(
@@ -197,6 +220,7 @@ class ModularApi:
                 version=self._version,
                 port=port,
                 health_service=self._health_service,
+                exposure=self._exposure,
                 graphql=self._graphql,
                 registered_paths=[route.path for route in api_registry.routes],
                 servers=self._servers,
@@ -354,7 +378,31 @@ class ModularApi:
         import uvicorn  # noqa: PLC0415 — lazy import, only needed at runtime
 
         app = self.build(port=port)
+        # The effective exposure, so a misconfiguration shows at deploy time (issue #90).
+        for line in self.startup_lines(port=port):
+            print(line)
         uvicorn.run(app, host=host, port=port)
+
+    def startup_lines(self, *, port: int = 8000) -> list[str]:
+        """The startup log: the effective exposure, then URLs only for registered endpoints."""
+        paths = operational_route_paths(
+            self._base_path,
+            self._metrics_path if self._metrics_enabled else None,
+        )
+        root = f"http://localhost:{port}"
+        lines = [
+            "Operational endpoints: "
+            + describe_operational_exposure(self._exposure, self._metrics_enabled),
+            f"Health -> {root}{paths.health_path}",
+        ]
+        if self._exposure.docs is not None:
+            if self._exposure.docs.ui:
+                lines.append(f"Docs  -> {root}{paths.docs_path}")
+            lines.append(f"OpenAPI JSON -> {root}{paths.openapi_json_path}")
+            lines.append(f"OpenAPI YAML -> {root}{paths.openapi_yaml_path}")
+        if paths.metrics_path is not None:
+            lines.append(f"Metrics -> {root}{paths.metrics_path}")
+        return lines
 
     # ── Private helpers ───────────────────────────────────────
 

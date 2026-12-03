@@ -34,12 +34,42 @@ curl -X POST http://localhost:8080/api/greetings/hello \
 { "message": "Hello, World!" }
 ```
 
-**Docs** → `http://localhost:8080/api/docs`
+**Docs** → `http://localhost:8080/api/docs` *(unless `docs=False`)*
 **Health** → `http://localhost:8080/api/health`
-**OpenAPI JSON** → `http://localhost:8080/api/openapi.json` *(also /api/openapi.yaml)*
+**OpenAPI JSON** → `http://localhost:8080/api/openapi.json` *(also /api/openapi.yaml; unless `docs=False`)*
 **Metrics** → `http://localhost:8080/api/metrics` *(opt-in)*
 
 See `example/example.py` for the full implementation including Input, Output, UseCase with `validate()`, and the builder.
+
+---
+
+### Operational endpoint exposure (since 0.8.4)
+
+Decide explicitly whether the API serves its documentation and the detail of `/health`
+(issue #90, [ADR-0007](https://github.com/ccisnedev/modular_api/blob/main/docs/adr/0007-secure-by-default-operational-endpoints.md)):
+
+```python
+from modular_api import DocsExposure, HealthOptions, ModularApi
+
+api = ModularApi(
+    base_path="/api",
+    docs=DocsExposure() if config.is_development else False,
+    health=HealthOptions(details="never"),  # /health returns only {"status": ...}
+)
+```
+
+- `docs=False` does not register `/docs`, `/openapi.json` or `/openapi.yaml`.
+  `DocsExposure(ui=False)` serves the spec without Swagger UI.
+- `HealthOptions(details="never")` keeps `/health` public for probes but hides the version,
+  the release id and every check's output. `"always"` returns the full document.
+- Invalid values (for example `docs=True` or a dict) raise `ValueError` at construction.
+- Until 0.9.0, leaving either option unset keeps today's behavior and emits a `FutureWarning`
+  on `build()`. **From 0.9.0 the defaults are `docs=False` and `details="never"`.**
+- `serve()` prints the effective exposure, e.g.
+  `Operational endpoints: docs=off health.details=never metrics=off`, and URLs only for the
+  endpoints that are registered.
+
+See [Exposure](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#exposure).
 
 ---
 
@@ -53,8 +83,8 @@ See `example/example.py` for the full implementation including Input, Output, Us
 - Constructor-based unit testing with fake dependency injection
 - `cors_middleware` — built-in CORS support
 - All public endpoints resolve under the configured `base_path`.
-- Swagger UI at `/{basePath}/docs` — auto-generated from registered use cases
-- OpenAPI spec at `/{basePath}/openapi.json` and `/{basePath}/openapi.yaml` — raw spec download
+- Swagger UI at `/{basePath}/docs` — auto-generated from registered use cases (see `docs`)
+- OpenAPI spec at `/{basePath}/openapi.json` and `/{basePath}/openapi.yaml` — raw spec download (see `docs`)
 - Health check at `GET /{basePath}/health` — [IETF Health Check Response Format](doc/health_check_guide.md)
 - Prometheus metrics at `GET /{basePath}/metrics` — [Prometheus exposition format](doc/metrics_guide.md)
 - Structured JSON logging — Loki/Grafana compatible, [request-scoped with trace_id](doc/logger_guide.md)

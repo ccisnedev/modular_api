@@ -10,6 +10,7 @@ from modular_api.core.health.health_service import HealthService
 from modular_api.core.metrics.metric import Counter, Gauge, Histogram
 from modular_api.core.metrics.metric_registry import MetricRegistry
 from modular_api.core.metrics.metrics_middleware import metrics_middleware
+from modular_api.core.operational_exposure import HealthDetails, OperationalExposure
 from modular_api.core.plugin import (
     Capability,
     Plugin,
@@ -78,6 +79,7 @@ def build_runtime_plugins(
     version: str,
     port: int,
     health_service: HealthService,
+    exposure: OperationalExposure,
     graphql: GraphqlOptions | None,
     registered_paths: list[str],
     servers: list[dict[str, str]] | None = None,
@@ -88,7 +90,7 @@ def build_runtime_plugins(
     metrics_path: str | None = None,
 ) -> list[Plugin]:
     plugins: list[Plugin] = [
-        _HealthRuntimePlugin(health_service),
+        _HealthRuntimePlugin(health_service, exposure.health_details),
         GraphqlRuntimePlugin(options=graphql, health_service=health_service),
     ]
 
@@ -119,13 +121,21 @@ def build_runtime_plugins(
     )
     spec_yaml = json_to_yaml(spec)
 
-    plugins.append(_OpenApiRuntimePlugin(base_path=base_path, spec=spec, spec_yaml=spec_yaml))
-    plugins.append(_DocsRuntimePlugin())
+    plugins.append(
+        _OpenApiRuntimePlugin(
+            base_path=base_path,
+            spec=spec,
+            spec_yaml=spec_yaml,
+            serve_routes=exposure.docs is not None,
+        )
+    )
+    if exposure.docs is not None and exposure.docs.ui:
+        plugins.append(_DocsRuntimePlugin())
     return plugins
 
 
 class _HealthRuntimePlugin(Plugin):
-    def __init__(self, health_service: HealthService) -> None:
+    def __init__(self, health_service: HealthService, details: HealthDetails) -> None:
         self.manifest = PluginManifest(
             id="modular_api.health",
             display_name="Health Plugin",
@@ -133,12 +143,15 @@ class _HealthRuntimePlugin(Plugin):
             host_api_version=_OFFICIAL_PLUGIN_HOST_RANGE,
         )
         self._health_service = health_service
+        self._details = details
 
     def setup(self, host: PluginHost) -> None:
         async def _handler(context: Any) -> Response:
             health = await self._health_service.evaluate()
+            # `status` is the only required field of the format (draft-inadarei-api-health-check);
+            # version, release id and check output stay private unless details are exposed (#90).
             return JSONResponse(
-                content=health.to_json(),
+                content=health.to_json() if self._details == "always" else {"status": health.status.to_json()},
                 status_code=health.http_status_code,
                 media_type="application/health+json",
             )
@@ -230,7 +243,14 @@ class _MetricsRuntimePlugin(Plugin):
 
 
 class _OpenApiRuntimePlugin(Plugin):
-    def __init__(self, *, base_path: str, spec: dict[str, Any], spec_yaml: str) -> None:
+    def __init__(
+        self,
+        *,
+        base_path: str,
+        spec: dict[str, Any],
+        spec_yaml: str,
+        serve_routes: bool,
+    ) -> None:
         self.manifest = PluginManifest(
             id="modular_api.openapi",
             display_name="OpenAPI Plugin",
@@ -240,6 +260,8 @@ class _OpenApiRuntimePlugin(Plugin):
         self._base_path = base_path
         self._spec = spec
         self._spec_yaml = spec_yaml
+        # False with `docs=False`: the spec is still built for other plugins, but not served.
+        self._serve_routes = serve_routes
 
     def setup(self, host: PluginHost) -> None:
         # User plugins run setup() before official plugins, so their routes are
@@ -259,6 +281,9 @@ class _OpenApiRuntimePlugin(Plugin):
                 ),
             )
         )
+
+        if not self._serve_routes:
+            return
 
         async def _json_handler(context: Any) -> Response:
             return Response(
