@@ -462,6 +462,22 @@ export function orderPlugins(plugins: readonly Plugin[]): Plugin[] {
   return ordered;
 }
 
+/**
+ * Internal, not exported from the package: the native request behind a plugin context. Only the
+ * official operational plugins read it, to build the guard's OperationalRequest (issue #90).
+ */
+export const NATIVE_REQUEST = Symbol('modular_api.nativeRequest');
+
+/**
+ * Internal, not exported from the package: a handler returns it to fall through to the framework's
+ * own 404, so a hidden endpoint answers exactly like a path that does not exist (issue #90).
+ */
+export const FALL_THROUGH_TO_NOT_FOUND: PluginResponse = Object.freeze({});
+
+export function nativeRequestOf(context: PluginRequestContext): Request | undefined {
+  return (context as unknown as Record<symbol, Request | undefined>)[NATIVE_REQUEST];
+}
+
 function buildPluginRouteHandler(
   route: PluginRoute,
   capabilities: ReadonlyMap<string, CapabilityHandle>,
@@ -469,7 +485,7 @@ function buildPluginRouteHandler(
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const logger = res.locals[LOGGER_LOCALS_KEY] as ModularLogger | undefined;
-      const response = await route.handler({
+      const context: PluginRequestContext = {
         requestId: readRequestId(req, res),
         logger,
         method: req.method,
@@ -484,7 +500,14 @@ function buildPluginRouteHandler(
           ]),
         ),
         capabilities: () => capabilities,
-      });
+      };
+      Object.defineProperty(context, NATIVE_REQUEST, { value: req, enumerable: false });
+      const response = await route.handler(context);
+
+      if (response === FALL_THROUGH_TO_NOT_FOUND) {
+        next();
+        return;
+      }
 
       if (response.headers) {
         for (const [name, value] of Object.entries(response.headers)) {

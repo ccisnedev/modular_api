@@ -244,7 +244,16 @@ describe('startup log', SLOW, () => {
 describe('invalid options fail closed', SLOW, () => {
   const invalid: Array<[string, Partial<ModularApiOptions>]> = [
     ['docs: true', { docs: true as unknown as false }],
-    ['docs protected (not supported yet)', { docs: { access: 'protected' } as unknown as false }],
+    ['docs protected without authorize', { docs: { access: 'protected' } as unknown as false }],
+    ['docs public with authorize', { docs: { access: 'public', authorize: () => ({ result: 'allow' }) } as unknown as false }],
+    ['health details protected without authorize', { health: { details: { access: 'protected' } as unknown as 'never' } }],
+    ['health details public', { health: { details: { access: 'public' } as unknown as 'never' } }],
+    ['metrics protected with a non-function authorize', { metrics: { access: 'protected', authorize: 'x' } as unknown as false }],
+    ['metrics with an empty path', { metrics: { access: 'public', path: ' ' } }],
+    ['metrics combined with metricsEnabled', { metrics: { access: 'public' }, metricsEnabled: true }],
+    ['metrics combined with metricsPath', { metrics: false, metricsPath: '/m' }],
+    ['operationalChallenge empty', { operationalChallenge: ' ' }],
+    ['operationalChallenge with a line break', { operationalChallenge: 'Bearer\r\nSet-Cookie: x=1' }],
     ['docs without access', { docs: { ui: true } as unknown as false }],
     ['docs.ui not boolean', { docs: { access: 'public', ui: 'no' } as unknown as false }],
     ['health.details unknown', { health: { details: 'when-authorized' as 'never' } }],
@@ -253,7 +262,7 @@ describe('invalid options fail closed', SLOW, () => {
 
   for (const [name, options] of invalid) {
     it(`throws in the constructor: ${name}`, () => {
-      expect(() => new ModularApi(options)).toThrow(/\[modular_api\] Invalid/);
+      expect(() => new ModularApi(options)).toThrow(/\[modular_api\] (Invalid|`access: 'protected'` requires|`metrics` cannot)/);
     });
   }
 });
