@@ -109,6 +109,9 @@ const api = new ModularApi({
   `{ access: 'public', ui: false }` serves the spec without Swagger UI.
 - `health.details: 'never'` keeps `/health` public for probes but hides the version,
   the release id and every check's output. `'always'` returns the full document.
+- Since 0.9.2, `health: { probes: true }` adds `/health/live` (never runs the checks, so a
+  dependency outage does not restart every replica) and `/health/ready` (runs them, 200/503).
+  See [Liveness and readiness probes](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#liveness-and-readiness-probes-since-092).
 - **Since 0.9.0 the defaults are `docs: false` and `health.details: 'never'`**: an API
   exposes no documentation and no health detail unless configured to. See the
   [migration guide](https://github.com/ccisnedev/modular_api/blob/main/docs/migration/0.8-to-0.9.md).

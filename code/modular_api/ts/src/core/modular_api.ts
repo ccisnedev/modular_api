@@ -460,13 +460,20 @@ export class ModularApi {
    */
   async serve(options: { port: number; host?: string }): Promise<import('http').Server> {
     const { port, host = '0.0.0.0' } = options;
-    const operationalPaths = operationalRoutePaths(this.basePath, this.metricsEnabled ? this.metricsPath : undefined);
+    const operationalPaths = operationalRoutePaths(
+      this.basePath,
+      this.metricsEnabled ? this.metricsPath : undefined,
+      this.exposure.healthProbes,
+    );
     const pluginHost = await this.setUpPlugins({ port, servers: this.servers, healthService: this.healthService });
 
     return await new Promise((resolve) => {
       // Logging middleware FIRST — trace_id + structured JSON logs.
       const excludedLogRoutes = [
         operationalPaths.healthPath,
+        ...(operationalPaths.livePath && operationalPaths.readyPath
+          ? [operationalPaths.livePath, operationalPaths.readyPath]
+          : []),
         operationalPaths.docsPath,
         operationalPaths.openApiJsonPath,
         operationalPaths.openApiYamlPath,
@@ -563,6 +570,10 @@ export class ModularApi {
         // URLs are printed only for endpoints that are registered.
         console.log(`Operational endpoints: ${describeOperationalExposure(this.exposure)}`);
         console.log(`Health → http://localhost:${resolvedPort}${operationalPaths.healthPath}`);
+        if (operationalPaths.livePath && operationalPaths.readyPath) {
+          console.log(`Liveness → http://localhost:${resolvedPort}${operationalPaths.livePath}`);
+          console.log(`Readiness → http://localhost:${resolvedPort}${operationalPaths.readyPath}`);
+        }
         if (this.exposure.docs !== false) {
           if (this.exposure.docs.ui) {
             console.log(`Docs  → http://localhost:${resolvedPort}${operationalPaths.docsPath}`);
