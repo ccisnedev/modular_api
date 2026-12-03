@@ -4,6 +4,8 @@
 // Mirror of ModularApi in Dart.
 // ============================================================
 
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { ModuleBuilder } from './module_builder';
 import type { HealthCheck } from './health/health_check';
@@ -19,17 +21,31 @@ import { LogLevel } from './logger/logger';
 import { bodyParserErrorHandler } from './body_parser_error_handler';
 import { unhandledRequestErrorHandler } from './unhandled_request_error_handler';
 import type { Counter, Gauge, Histogram } from './metrics/metric';
-import { buildRuntimePlugins, OPENAPI_SPEC_CAPABILITY_ID, operationalRoutePaths } from './official_plugins';
+import {
+  buildRuntimePlugins,
+  DOCS_ROUTE_IDS,
+  HEALTH_ROUTE_IDS,
+  OPENAPI_SPEC_CAPABILITY_ID,
+  operationalRoutePaths,
+  statusOnlyHealthHandlers,
+} from './official_plugins';
 import { isValidBodyLimit } from './body_limit';
 import { routeResolverMiddleware, type ResolvedRoute } from './resolved_route';
 import { canonicalPathMiddleware, STRICT_ROUTER_OPTIONS, STRICT_ROUTING_DEPRECATION } from './canonical_path';
-import { orderPlugins, PluginHostError, RuntimePluginHost, type Plugin } from './plugin';
+import {
+  orderPlugins,
+  PluginHostError,
+  RuntimePluginHost,
+  type Plugin,
+  type RegisteredPluginRouteView,
+} from './plugin';
 import type { GraphqlOptions } from '../graphql/runtime/graphql_runtime_options';
 import {
   describeOperationalExposure,
   resolveOperationalExposure,
   type DocsOption,
   type HealthOptions,
+  type ManagementOption,
   type MetricsOption,
   type OperationalExposure,
 } from './operational_exposure';
@@ -72,6 +88,13 @@ export interface ModularApiOptions {
    * `{ access: 'public' }` or `{ access: 'protected', authorize }`, with an optional `path` (default '/metrics').
    */
   metrics?: MetricsOption;
+  /**
+   * Optional second listener for the operational endpoints (issue #93). `false` (the default) changes
+   * nothing. `{ port, host = '127.0.0.1', docs = true }` moves `/metrics`, the detail of `/health` and,
+   * unless `docs: false`, `/docs` and the OpenAPI document to that listener. The main listener keeps a
+   * status-only `/health` (and the probes). A separate port is not a security control by itself.
+   */
+  management?: ManagementOption;
   /** @deprecated Use `metrics: { access: 'public' }`. Cannot be combined with `metrics`. */
   metricsEnabled?: boolean;
   /** @deprecated Use `metrics: { access, path }`. Cannot be combined with `metrics`. */
@@ -178,6 +201,18 @@ export class ModularApi {
   // Routing
   private readonly strictRouting: boolean;
 
+  private management?: Server;
+
+  /**
+   * The management listener (issue #93): defined once `serve()` has resolved with `management` set,
+   * undefined otherwise. `serve()` keeps returning the main server, so existing callers are unchanged;
+   * a read-only property lets tests and applications read its address (`managementServer.address()`),
+   * which matters with `port: 0`.
+   */
+  get managementServer(): Server | undefined {
+    return this.management;
+  }
+
   /** Public accessor for custom-metric registration. Undefined when metrics are disabled. */
   get metrics(): MetricsRegistrar | undefined {
     return this._metricsRegistrar;
@@ -203,6 +238,7 @@ export class ModularApi {
       metricsEnabled: options.metricsEnabled,
       metricsPath: options.metricsPath,
       operationalChallenge: options.operationalChallenge,
+      management: options.management,
     });
     this.title = options.title ?? 'Modular API';
     this.version = options.version ?? 'x.y.z';
@@ -460,6 +496,14 @@ export class ModularApi {
    */
   async serve(options: { port: number; host?: string }): Promise<import('http').Server> {
     const { port, host = '0.0.0.0' } = options;
+    const management = this.exposure.management;
+    if (management !== false && management.port !== 0 && management.port === port) {
+      // Checked before anything is built or bound. Port 0 (ephemeral) never collides.
+      throw new Error(
+        `[modular_api] management.port (${management.port}) must differ from the main port. ` +
+          'Use another port for the management listener.',
+      );
+    }
     const operationalPaths = operationalRoutePaths(
       this.basePath,
       this.metricsEnabled ? this.metricsPath : undefined,
@@ -467,7 +511,7 @@ export class ModularApi {
     );
     const pluginHost = await this.setUpPlugins({ port, servers: this.servers, healthService: this.healthService });
 
-    return await new Promise((resolve) => {
+    return await new Promise((resolve, reject) => {
       // Logging middleware FIRST — trace_id + structured JSON logs.
       const excludedLogRoutes = [
         operationalPaths.healthPath,
@@ -557,34 +601,72 @@ export class ModularApi {
       pluginHost.applyMiddlewares('preHandler', this.app);
       pluginHost.applyMiddlewares('postHandler', this.app);
 
-      pluginHost.applyRoutes(this.rootRouter);
+      if (management === false) {
+        pluginHost.applyRoutes(this.rootRouter);
+      } else {
+        // Routes that move to the management listener: every operational route, except the docs
+        // routes when `management.docs` is false. Health is the exception: it stays on the main
+        // listener too, with a status-only handler, so a stuck main listener is still detectable.
+        const stays = (route: RegisteredPluginRouteView): boolean => !moves(route, management.docs);
+        pluginHost.applyRoutes(this.rootRouter, {
+          filter: (route) => stays(route) || HEALTH_ROUTE_IDS.has(route.id),
+          handlerOverrides: statusOnlyHealthHandlers(this.healthService),
+        });
+      }
 
       // Module use case routes.
       this.app.use(this.rootRouter);
       this.app.use(unhandledRequestErrorHandler);
 
+      let shutdownDone: Promise<void> = Promise.resolve();
       const server = this.app.listen(port, host, () => {
         const address = server.address();
         const resolvedPort = typeof address === 'object' && address ? address.port : port;
         // The effective exposure, so a misconfiguration shows at deploy time (issue #90).
-        // URLs are printed only for endpoints that are registered.
+        // URLs are printed only for endpoints that are registered, and only where they are served.
         console.log(`Operational endpoints: ${describeOperationalExposure(this.exposure)}`);
-        console.log(`Health → http://localhost:${resolvedPort}${operationalPaths.healthPath}`);
+        const mainBase = `http://localhost:${resolvedPort}`;
+        const statusOnly = management === false ? '' : ' (status only)';
+        console.log(`Health → ${mainBase}${operationalPaths.healthPath}${statusOnly}`);
         if (operationalPaths.livePath && operationalPaths.readyPath) {
-          console.log(`Liveness → http://localhost:${resolvedPort}${operationalPaths.livePath}`);
-          console.log(`Readiness → http://localhost:${resolvedPort}${operationalPaths.readyPath}`);
+          console.log(`Liveness → ${mainBase}${operationalPaths.livePath}${statusOnly}`);
+          console.log(`Readiness → ${mainBase}${operationalPaths.readyPath}${statusOnly}`);
         }
-        if (this.exposure.docs !== false) {
-          if (this.exposure.docs.ui) {
-            console.log(`Docs  → http://localhost:${resolvedPort}${operationalPaths.docsPath}`);
+        if (management === false) {
+          this.logDocsUrls(mainBase, operationalPaths);
+          if (operationalPaths.metricsPath) {
+            console.log(`Metrics → ${mainBase}${operationalPaths.metricsPath}`);
           }
-          console.log(`OpenAPI JSON → http://localhost:${resolvedPort}${operationalPaths.openApiJsonPath}`);
-          console.log(`OpenAPI YAML → http://localhost:${resolvedPort}${operationalPaths.openApiYamlPath}`);
+          resolve(server);
+          return;
         }
-        if (operationalPaths.metricsPath) {
-          console.log(`Metrics → http://localhost:${resolvedPort}${operationalPaths.metricsPath}`);
-        }
-        resolve(server);
+
+        void this.startManagement(server, pluginHost, management, excludedLogRoutes).then(
+          (managementServer) => {
+            this.management = managementServer;
+            const managementAddress = managementServer.address() as AddressInfo;
+            const managementBase = `http://${management.host}:${managementAddress.port}`;
+            console.log(`Management listener → ${managementBase}`);
+            console.log(`Health → ${managementBase}${operationalPaths.healthPath}`);
+            if (operationalPaths.livePath && operationalPaths.readyPath) {
+              console.log(`Liveness → ${managementBase}${operationalPaths.livePath}`);
+              console.log(`Readiness → ${managementBase}${operationalPaths.readyPath}`);
+            }
+            this.logDocsUrls(management.docs ? managementBase : mainBase, operationalPaths);
+            if (operationalPaths.metricsPath) {
+              console.log(`Metrics → ${managementBase}${operationalPaths.metricsPath}`);
+            }
+            resolve(server);
+          },
+          (error: unknown) => {
+            // The management port could not be bound: nothing is left listening, and the plugins
+            // shut down through the main server's own close handler (exactly once).
+            server.close(() => {
+              void shutdownDone.then(() => reject(error));
+            });
+            server.closeIdleConnections();
+          },
+        );
       });
 
       server.on('close', () => {
@@ -596,7 +678,7 @@ export class ModularApi {
         // The framework owns the timing; the application owns the provider. A callback
         // that rejects is swallowed — losing telemetry is bad, failing to stop is worse.
         const onShutdown = this.tracing?.onShutdown;
-        void (async () => {
+        shutdownDone = (async () => {
           if (onShutdown !== undefined) {
             try {
               await onShutdown();
@@ -608,5 +690,82 @@ export class ModularApi {
         })();
       });
     });
+  }
+
+  /** Prints the docs URLs under the base of the listener that serves them. */
+  private logDocsUrls(base: string, paths: ReturnType<typeof operationalRoutePaths>): void {
+    if (this.exposure.docs === false) {
+      return;
+    }
+    if (this.exposure.docs.ui) {
+      console.log(`Docs  → ${base}${paths.docsPath}`);
+    }
+    console.log(`OpenAPI JSON → ${base}${paths.openApiJsonPath}`);
+    console.log(`OpenAPI YAML → ${base}${paths.openApiYamlPath}`);
+  }
+
+  /**
+   * Binds the management listener (issue #93) and ties its lifetime to the main one: closing either
+   * closes the other. The main listener closes first when it is the one closed (its `close` event
+   * fires once it has drained, then the management listener is closed). Closing the management
+   * listener first closes the main one when the management listener has drained.
+   *
+   * It runs only the framework's own pipeline: logging and the operational routes. Middlewares
+   * registered with `use()`, plugin middlewares, tracing and the metrics middleware never run here,
+   * so management traffic is not counted and no application auth or CORS applies to it.
+   * Business routes are not mounted, so they answer 404.
+   */
+  private async startManagement(
+    main: Server,
+    pluginHost: RuntimePluginHost,
+    management: { port: number; host: string; docs: boolean },
+    excludedLogRoutes: string[],
+  ): Promise<Server> {
+    const app = express();
+    app.use(
+      loggingMiddleware({
+        logLevel: this.logLevel,
+        serviceName: this.title,
+        excludedRoutes: excludedLogRoutes,
+        ...(this.tracing?.traceFieldFormatter === undefined
+          ? {}
+          : { traceFieldFormatter: this.tracing.traceFieldFormatter }),
+      }),
+    );
+    if (this.strictRouting) {
+      app.use(canonicalPathMiddleware);
+    }
+    const router = this.strictRouting ? express.Router(STRICT_ROUTER_OPTIONS) : express.Router();
+    pluginHost.applyRoutes(router, { filter: (route) => moves(route, management.docs) });
+    app.use(router);
+    app.use(unhandledRequestErrorHandler);
+
+    const server = await new Promise<Server>((resolve, reject) => {
+      const listener = app.listen(management.port, management.host);
+      listener.once('error', reject);
+      listener.once('listening', () => {
+        listener.off('error', reject);
+        resolve(listener);
+      });
+    });
+
+    main.on('close', () => closeIfListening(server));
+    server.on('close', () => closeIfListening(main));
+    return server;
+  }
+}
+
+/** True when the route is served by the management listener rather than the main one (issue #93). */
+function moves(route: RegisteredPluginRouteView, docsMove: boolean): boolean {
+  if (route.visibility !== 'operational') {
+    return false;
+  }
+  return docsMove || !DOCS_ROUTE_IDS.has(route.id);
+}
+
+function closeIfListening(server: Server): void {
+  if (server.listening) {
+    server.close();
+    server.closeIdleConnections();
   }
 }

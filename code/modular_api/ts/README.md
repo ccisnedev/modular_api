@@ -121,6 +121,10 @@ const api = new ModularApi({
   `allow`, `unauthenticated` (401 with a `WWW-Authenticate` challenge), `forbidden` (403)
   or `notfound` (404). `metrics: { access, path? }` replaces the deprecated
   `metricsEnabled` and `metricsPath`.
+- Since 0.9.3, `management: { port, host = '127.0.0.1', docs = true }` serves `/metrics`, the detail
+  of `/health` and the docs from a second listener (`api.managementServer`); the main listener keeps a
+  status-only `/health`. A separate port is not a security control by itself: restrict it with network
+  controls. See [Management listener](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#management-listener-since-093).
 
 ```ts
 const opsKey: OperationalGuard = (req) =>
