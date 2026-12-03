@@ -49,6 +49,9 @@ class OperationalRoutePaths:
     openapi_json_path: str
     openapi_yaml_path: str
     metrics_path: str | None = None
+    #: Present only when ``health.probes`` is on (issue #92).
+    live_path: str | None = None
+    ready_path: str | None = None
 
 
 @dataclass(frozen=True)
@@ -58,13 +61,17 @@ class _OpenApiCapability:
     yaml: str
 
 
-def operational_route_paths(base_path: str, metrics_path: str | None = None) -> OperationalRoutePaths:
+def operational_route_paths(
+    base_path: str, metrics_path: str | None = None, probes: bool = False
+) -> OperationalRoutePaths:
     return OperationalRoutePaths(
         health_path=_join_path(base_path, "/health"),
         docs_path=_join_path(base_path, "/docs"),
         openapi_json_path=_join_path(base_path, "/openapi.json"),
         openapi_yaml_path=_join_path(base_path, "/openapi.yaml"),
         metrics_path=None if metrics_path is None else _join_path(base_path, metrics_path),
+        live_path=_join_path(base_path, "/health/live") if probes else None,
+        ready_path=_join_path(base_path, "/health/ready") if probes else None,
     )
 
 
@@ -105,7 +112,7 @@ def build_runtime_plugins(
     metrics_authorize: OperationalGuard | None = None,
 ) -> list[Plugin]:
     plugins: list[Plugin] = [
-        _HealthRuntimePlugin(health_service, exposure.health_details),
+        _HealthRuntimePlugin(health_service, exposure.health_details, exposure.health_probes),
         GraphqlRuntimePlugin(options=graphql, health_service=health_service),
     ]
 
@@ -127,6 +134,7 @@ def build_runtime_plugins(
                 registered_paths=registered_paths,
                 authorize=metrics_authorize,
                 challenge=exposure.challenge,
+                health_probes=exposure.health_probes,
             )
         )
 
@@ -154,7 +162,7 @@ def build_runtime_plugins(
 
 
 class _HealthRuntimePlugin(Plugin):
-    def __init__(self, health_service: HealthService, details: HealthDetails) -> None:
+    def __init__(self, health_service: HealthService, details: HealthDetails, probes: bool = False) -> None:
         self.manifest = PluginManifest(
             id="modular_api.health",
             display_name="Health Plugin",
@@ -163,19 +171,15 @@ class _HealthRuntimePlugin(Plugin):
         )
         self._health_service = health_service
         self._details = details
+        self._probes = probes
 
     def setup(self, host: PluginHost) -> None:
-        async def _handler(context: PluginRequestContext) -> Response:
+        async def _evaluated(context: PluginRequestContext) -> Response:
             show_details = await self._show_details(context)
             health = await self._health_service.evaluate()
-            # `status` is the only required field of the format (draft-inadarei-api-health-check);
-            # version, release id and check output stay private unless details are exposed (#90).
-            return JSONResponse(
-                content=health.to_json() if show_details else {"status": health.status.to_json()},
-                status_code=health.http_status_code,
-                media_type="application/health+json",
-                # The answer depends on the caller's credentials, so no cache may reuse it for someone else.
-                headers=None if isinstance(self._details, str) else _NO_STORE,
+            return self._respond(
+                health.http_status_code,
+                health.to_json() if show_details else {"status": health.status.to_json()},
             )
 
         host.register_route(
@@ -184,8 +188,52 @@ class _HealthRuntimePlugin(Plugin):
                 method="GET",
                 path="/health",
                 visibility="operational",
-                handler=_handler,
+                handler=_evaluated,
             )
+        )
+
+        if not self._probes:
+            return
+
+        # Liveness answers whether the process can serve a request. It never runs the registered checks:
+        # a shared dependency that is down must not make the orchestrator restart every replica (#92).
+        async def _live(context: PluginRequestContext) -> Response:
+            show_details = await self._show_details(context)
+            body: dict[str, Any] = {"status": "pass"}
+            if show_details:
+                body["version"] = self._health_service.version
+                body["releaseId"] = self._health_service.release_id
+            return self._respond(200, body)
+
+        host.register_route(
+            PluginRoute(
+                id="health.live.endpoint",
+                method="GET",
+                path="/health/live",
+                visibility="operational",
+                handler=_live,
+            )
+        )
+        # Readiness answers whether the instance should receive traffic: the checks, like /health.
+        host.register_route(
+            PluginRoute(
+                id="health.ready.endpoint",
+                method="GET",
+                path="/health/ready",
+                visibility="operational",
+                handler=_evaluated,
+            )
+        )
+
+    def _respond(self, status_code: int, body: dict[str, Any]) -> Response:
+        # `status` is the only required field of the format (draft-inadarei-api-health-check);
+        # version, release id and check output stay private unless details are exposed (#90).
+        return JSONResponse(
+            content=body,
+            status_code=status_code,
+            media_type="application/health+json",
+            # The answer depends on the caller's credentials, so no cache may reuse it for someone else.
+            headers=None if isinstance(self._details, str) else _NO_STORE,
         )
 
     async def _show_details(self, context: PluginRequestContext) -> bool:
@@ -221,6 +269,7 @@ class _MetricsRuntimePlugin(Plugin):
         registered_paths: list[str],
         authorize: OperationalGuard | None,
         challenge: str | None,
+        health_probes: bool = False,
     ) -> None:
         self.manifest = PluginManifest(
             id="modular_api.metrics",
@@ -237,15 +286,18 @@ class _MetricsRuntimePlugin(Plugin):
         self._registered_paths = registered_paths
         self._authorize = authorize
         self._challenge = challenge
+        self._health_probes = health_probes
 
     def setup(self, host: PluginHost) -> None:
-        paths = operational_route_paths(self._base_path, self._metrics_path)
+        paths = operational_route_paths(self._base_path, self._metrics_path, self._health_probes)
         excluded_routes = [
             paths.health_path,
             paths.docs_path,
             paths.openapi_json_path,
             paths.openapi_yaml_path,
         ]
+        if paths.live_path is not None and paths.ready_path is not None:
+            excluded_routes.extend([paths.live_path, paths.ready_path])
         if paths.metrics_path is not None:
             excluded_routes.append(paths.metrics_path)
 

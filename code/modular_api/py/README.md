@@ -64,6 +64,9 @@ api = ModularApi(
   `DocsExposure(ui=False)` serves the spec without Swagger UI.
 - `HealthOptions(details="never")` keeps `/health` public for probes but hides the version,
   the release id and every check's output. `"always"` returns the full document.
+- Since 0.9.2, `HealthOptions(probes=True)` adds `/health/live` (never runs the checks, so a
+  dependency outage does not restart every replica) and `/health/ready` (runs them, 200/503).
+  See [Liveness and readiness probes](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#liveness-and-readiness-probes-since-092).
 - Invalid values (for example `docs=True` or a dict) raise `ValueError` at construction.
 - Leaving either option unset means the defaults above (`docs=False`, `details="never"`).
   To restore the 0.8.x behavior, set `docs=DocsExposure()` and `health=HealthOptions(details="always")`.
