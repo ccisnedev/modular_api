@@ -67,6 +67,20 @@ class MetricsExposure:
 
 
 @dataclass(frozen=True)
+class ManagementListener:
+    """A second listener for the operational endpoints (issue #93).
+
+    ``port`` is required: ``0`` asks the OS for a free port. ``host`` defaults to ``127.0.0.1``: exposing the
+    listener on other interfaces is an explicit decision. ``docs`` (default ``True``) moves ``/docs``,
+    ``/openapi.json`` and ``/openapi.yaml`` to it as well. A separate port is not a security control by itself.
+    """
+
+    port: int
+    host: str = "127.0.0.1"
+    docs: bool = True
+
+
+@dataclass(frozen=True)
 class ResolvedDocs:
     ui: bool
     #: ``None`` when public.
@@ -93,6 +107,8 @@ class OperationalExposure:
     metrics: ResolvedMetrics | None
     #: Default ``WWW-Authenticate`` challenge for a guard that answers ``unauthenticated`` without one.
     challenge: str | None
+    #: ``None`` when every endpoint stays on the main listener (issue #93).
+    management: ManagementListener | None = None
 
 
 def resolve_operational_exposure(
@@ -102,6 +118,7 @@ def resolve_operational_exposure(
     metrics_enabled: object = None,
     metrics_path: object = None,
     operational_challenge: object = None,
+    management: object = None,
 ) -> OperationalExposure:
     """Validates the options and applies the defaults: nothing operational is exposed unless asked for
     (``docs=False``, ``details="never"``, metrics off).
@@ -161,6 +178,7 @@ def resolve_operational_exposure(
         health_probes=probes,
         metrics=resolved_metrics,
         challenge=challenge,
+        management=_resolve_management(management),
     )
 
 
@@ -177,7 +195,13 @@ def describe_operational_exposure(exposure: OperationalExposure) -> str:
         metrics = "off"
     else:
         metrics = "public" if exposure.metrics.authorize is None else "protected"
-    return f"docs={docs} health.details={health} metrics={metrics}"
+    # Appended only when set, so the line of an API without a management listener does not change.
+    management = (
+        ""
+        if exposure.management is None
+        else f" management={exposure.management.host}:{exposure.management.port}"
+    )
+    return f"docs={docs} health.details={health} metrics={metrics}{management}"
 
 
 def is_valid_challenge(value: object) -> TypeGuard[str]:
@@ -187,6 +211,28 @@ def is_valid_challenge(value: object) -> TypeGuard[str]:
         and value.strip() != ""
         and not any(char in value for char in ("\r", "\n", "\0"))
     )
+
+
+def _resolve_management(value: object) -> ManagementListener | None:
+    if value is None:
+        return None
+    if type(value) is not ManagementListener:
+        raise ValueError(
+            f"[modular_api] Invalid `management` option: {_describe(value)}. "
+            "Use None or ManagementListener(port=int, host=str, docs=bool)."
+        )
+    port: object = value.port
+    host: object = value.host
+    docs: object = value.docs
+    if type(port) is not int or port < 0 or port > 65535:
+        raise ValueError(
+            f"[modular_api] Invalid `management.port` option: {_describe(port)}. Use an integer from 0 to 65535."
+        )
+    if not isinstance(host, str) or host.strip() == "":  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise ValueError(f"[modular_api] Invalid `management.host` option: {_describe(host)}. Use a non-empty host.")
+    if type(docs) is not bool:
+        raise ValueError(f"[modular_api] Invalid `management.docs` option: {_describe(docs)}. Use True or False.")
+    return value
 
 
 def _resolve_metrics(metrics: object, metrics_enabled: object, metrics_path: object) -> ResolvedMetrics | None:

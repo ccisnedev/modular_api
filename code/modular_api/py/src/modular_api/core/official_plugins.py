@@ -226,15 +226,8 @@ class _HealthRuntimePlugin(Plugin):
         )
 
     def _respond(self, status_code: int, body: dict[str, Any]) -> Response:
-        # `status` is the only required field of the format (draft-inadarei-api-health-check);
-        # version, release id and check output stay private unless details are exposed (#90).
-        return JSONResponse(
-            content=body,
-            status_code=status_code,
-            media_type="application/health+json",
-            # The answer depends on the caller's credentials, so no cache may reuse it for someone else.
-            headers=None if isinstance(self._details, str) else _NO_STORE,
-        )
+        # The answer depends on the caller's credentials, so no cache may reuse it for someone else.
+        return _health_response(status_code, body, no_store=not isinstance(self._details, str))
 
     async def _show_details(self, context: PluginRequestContext) -> bool:
         """Protected details never turn into 401/403/404: a probe without credentials still gets the status.
@@ -254,6 +247,54 @@ class _HealthRuntimePlugin(Plugin):
                     fields={"error": str(error)},
                 )
             return False
+
+
+def _health_response(status_code: int, body: dict[str, Any], *, no_store: bool) -> Response:
+    # `status` is the only required field of the format (draft-inadarei-api-health-check);
+    # version, release id and check output stay private unless details are exposed (#90).
+    return JSONResponse(
+        content=body,
+        status_code=status_code,
+        media_type="application/health+json",
+        headers=_NO_STORE if no_store else None,
+    )
+
+
+#: Route ids of the health plugin: the only operational routes that stay on the main listener (#93).
+HEALTH_ROUTE_IDS = frozenset({"health.endpoint", "health.live.endpoint", "health.ready.endpoint"})
+
+#: Route ids of the documentation routes, which follow ``management.docs`` (#93).
+DOCS_ROUTE_IDS = frozenset({"docs.endpoint", "openapi.json.endpoint", "openapi.yaml.endpoint"})
+
+
+def moves_to_management(route: RegisteredPluginRouteView, docs_move: bool) -> bool:
+    """True when the route is served by the management listener rather than the main one (issue #93)."""
+    if route.visibility != "operational":
+        return False
+    return docs_move or route.id not in DOCS_ROUTE_IDS
+
+
+def status_only_health_handlers(
+    health_service: HealthService,
+) -> dict[str, Callable[[PluginRequestContext], Any]]:
+    """The health handlers the main listener serves when a management listener exists (issue #93).
+
+    ``{"status": ...}`` with the usual 200/503, whatever ``health.details`` says, so a stuck main listener
+    stays detectable. Keyed by route id, to override the handlers the health plugin registered.
+    """
+
+    async def _evaluated(_: PluginRequestContext) -> Response:
+        health = await health_service.evaluate()
+        return _health_response(health.http_status_code, {"status": health.status.to_json()}, no_store=False)
+
+    async def _live(_: PluginRequestContext) -> Response:
+        return _health_response(200, {"status": "pass"}, no_store=False)
+
+    return {
+        "health.endpoint": _evaluated,
+        "health.ready.endpoint": _evaluated,
+        "health.live.endpoint": _live,
+    }
 
 
 class _MetricsRuntimePlugin(Plugin):

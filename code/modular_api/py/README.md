@@ -67,6 +67,12 @@ api = ModularApi(
 - Since 0.9.2, `HealthOptions(probes=True)` adds `/health/live` (never runs the checks, so a
   dependency outage does not restart every replica) and `/health/ready` (runs them, 200/503).
   See [Liveness and readiness probes](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#liveness-and-readiness-probes-since-092).
+- Since 0.9.3, `management=ManagementListener(port, host="127.0.0.1", docs=True)` serves `/metrics`, the
+  detail of `/health` and the docs from a second listener; the main listener keeps a status-only
+  `/health`. `serve()` runs both in one event loop. An app that runs `build()` under its own server
+  gets the management ASGI app from `build_management()` (call it after `build()`; it raises
+  otherwise). A separate port is not a security control by itself: restrict it with network controls.
+  See [Management listener](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/operational-plugins.md#management-listener-since-093).
 - Invalid values (for example `docs=True` or a dict) raise `ValueError` at construction.
 - Leaving either option unset means the defaults above (`docs=False`, `details="never"`).
   To restore the 0.8.x behavior, set `docs=DocsExposure()` and `health=HealthOptions(details="always")`.

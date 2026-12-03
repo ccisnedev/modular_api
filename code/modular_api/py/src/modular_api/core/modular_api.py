@@ -22,6 +22,7 @@ Usage::
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 from contextlib import asynccontextmanager
@@ -47,16 +48,20 @@ from modular_api.core.module_builder import ModuleBuilder
 from modular_api.core.operational_exposure import (
     DocsExposure,
     HealthOptions,
+    ManagementListener,
     MetricsExposure,
     OperationalExposure,
     describe_operational_exposure,
     resolve_operational_exposure,
 )
 from modular_api.core.official_plugins import (
+    HEALTH_ROUTE_IDS,
     OPENAPI_SPEC_CAPABILITY_ID,
     OperationalRoutePaths,
     build_runtime_plugins,
+    moves_to_management,
     operational_route_paths,
+    status_only_health_handlers,
 )
 from modular_api.core.plugin import (
     Plugin,
@@ -101,6 +106,7 @@ class ModularApi:
         health: HealthOptions | None = None,
         metrics: Literal[False] | MetricsExposure | None = None,
         operational_challenge: str | None = None,
+        management: ManagementListener | None = None,
     ) -> None:
         """Create the application.
 
@@ -126,6 +132,12 @@ class ModularApi:
         combined with ``metrics``. ``operational_challenge`` is the default ``WWW-Authenticate`` challenge
         for a guard that answers ``GuardResult.unauthenticated()`` without one.
 
+        ``management=ManagementListener(port, host="127.0.0.1", docs=True)`` serves the operational endpoints from
+        a second listener (issue #93). ``/metrics``, the detail of ``/health`` and, unless ``docs=False``, the docs
+        move there; the main listener keeps a status-only ``/health`` (and the probes). ``serve()`` runs both
+        listeners; an application that runs ``build()`` under its own server gets the management ASGI app from
+        ``build_management()``. A separate port is not a security control by itself.
+
         ``OperationalRequest.remote_address`` is the address the ASGI server reports for the socket.
         ``serve()`` runs uvicorn with ``proxy_headers=False`` so it is the direct peer; an application
         that runs ``build()`` under its own server must disable proxy header handling too (for example
@@ -133,7 +145,7 @@ class ModularApi:
         """
         # Validated first: an invalid exposure must stop the API before anything else is built.
         self._exposure: OperationalExposure = resolve_operational_exposure(
-            docs, health, metrics, metrics_enabled, metrics_path, operational_challenge
+            docs, health, metrics, metrics_enabled, metrics_path, operational_challenge, management
         )
         # Validated now, so a bad value fails at construction, not on the first request.
         if json_body_limit is not None:
@@ -156,6 +168,8 @@ class ModularApi:
         self._resolved_routes: list[ResolvedRoute] = []
         self._custom_middlewares: list[type] = []
         self._plugins: list[Plugin] = []
+        # Set by `build()` when `management` is configured; returned by `build_management()` (issue #93).
+        self._management_app: Starlette | None = None
 
         # Metrics infrastructure (only when enabled)
         self._metric_registry: MetricRegistry | None = None
@@ -229,6 +243,10 @@ class ModularApi:
 
         Auto-mounts /health, the metrics endpoint when enabled, and /docs, /openapi.json and
         /openapi.yaml only when ``docs`` is set (Swagger UI unless ``DocsExposure(ui=False)``).
+
+        With ``management`` set (issue #93) the returned app is the main one: it keeps every business route
+        and a status-only ``/health``. The same call prepares the management app from the same plugin setup
+        and keeps it for ``build_management()``. Plugin shutdown belongs to the main app's lifespan.
         """
         operational_paths = operational_route_paths(
             self._base_path,
@@ -239,8 +257,22 @@ class ModularApi:
             port=port, servers=self._servers, health_service=self._health_service
         )
 
+        management = self._exposure.management
         routes = self._collect_routes()
-        routes.extend(plugin_host.build_routes())
+        if management is None:
+            routes.extend(plugin_host.build_routes())
+        else:
+            # Every operational route moves, except the docs routes when `management.docs` is False.
+            # Health is the exception: it stays here too, with a status-only handler, so a stuck main
+            # listener is still detectable. The handlers the plugins registered are reused, not copied.
+            routes.extend(
+                plugin_host.build_routes(
+                    filter=lambda route: (
+                        not moves_to_management(route, management.docs) or route.id in HEALTH_ROUTE_IDS
+                    ),
+                    handler_overrides=status_only_health_handlers(self._health_service),
+                )
+            )
 
         @asynccontextmanager
         async def lifespan(_: Starlette):
@@ -291,16 +323,7 @@ class ModularApi:
         app.add_middleware(error_response_middleware())
 
         # 5. Logging middleware (inside tracing — see step 6 below)
-        excluded_log_routes = [
-            operational_paths.health_path,
-            operational_paths.docs_path,
-            operational_paths.openapi_json_path,
-            operational_paths.openapi_yaml_path,
-        ]
-        if operational_paths.live_path is not None and operational_paths.ready_path is not None:
-            excluded_log_routes.extend([operational_paths.live_path, operational_paths.ready_path])
-        if operational_paths.metrics_path is not None:
-            excluded_log_routes.append(operational_paths.metrics_path)
+        excluded_log_routes = list(_tracing_excluded_routes(operational_paths))
         app.add_middleware(
             logging_middleware(
                 log_level=self._log_level,
@@ -346,7 +369,37 @@ class ModularApi:
                 ),
             )
 
+        self._management_app = (
+            None
+            if management is None
+            else self._build_management_app(plugin_host, management, excluded_log_routes)
+        )
         return app
+
+    def build_management(self) -> Starlette:
+        """Return the management ASGI app (issue #93), for applications that run ``build()`` under their own server.
+
+        It comes from the same plugin setup as the main app, so ``build()`` must have run first: it prepares
+        both and this returns the one the latest ``build()`` call prepared. It serves the operational routes
+        that moved (``/metrics``, the detail of ``/health``, the docs unless ``ManagementListener(docs=False)``)
+        and answers 404 for everything else. Application middlewares, plugin middlewares, tracing and the
+        metrics middleware do not run on it, so management traffic is not counted. Run it on its own port
+        with proxy header handling disabled (for example ``uvicorn --no-proxy-headers``). It has no lifespan:
+        plugin shutdown runs with the main app's.
+
+        Raises ``RuntimeError`` when ``management`` is not configured or ``build()`` has not run yet.
+        """
+        if self._exposure.management is None:
+            raise RuntimeError(
+                "[modular_api] build_management() requires the `management` option: "
+                "create ModularApi(management=ManagementListener(port=...))."
+            )
+        if self._management_app is None:
+            raise RuntimeError(
+                "[modular_api] build_management() requires build() to run first: "
+                "both apps come from the same plugin setup."
+            )
+        return self._management_app
 
     def serve(self, *, port: int = 8000, host: str = "0.0.0.0") -> None:
         """Start the server with Uvicorn (blocking call).
@@ -355,14 +408,85 @@ class ModularApi:
         TCP peer and cannot be spoofed with ``X-Forwarded-For``. Behind a reverse proxy it is the proxy's
         address. An application that runs ``build()`` under its own ASGI server must disable proxy header
         handling there too.
+
+        With ``management`` set (issue #93) it runs two uvicorn servers in one event loop, both with
+        ``proxy_headers=False``. A non-zero management port equal to ``port`` raises ``ValueError`` before
+        anything is built or bound (port 0 never collides). If the management port cannot be bound, ``OSError``
+        is raised, the main server is stopped and plugin shutdown runs once. Stopping either server (a signal,
+        or one of them exiting) stops the other: the main one first, then the management one.
         """
         import uvicorn  # noqa: PLC0415 — lazy import, only needed at runtime
 
+        management = self._exposure.management
+        if management is not None and management.port != 0 and management.port == port:
+            raise ValueError(
+                f"[modular_api] management.port ({management.port}) must differ from the main port. "
+                "Use another port for the management listener."
+            )
         app = self.build(port=port)
+        if management is not None:
+            asyncio.run(self._serve_listeners(app, port=port, host=host))
+            return
         # The effective exposure, so a misconfiguration shows at deploy time (issue #90).
         for line in self.startup_lines(port=port):
             print(line)
         uvicorn.run(app, host=host, port=port, **SERVE_UVICORN_OPTIONS)
+
+    async def _serve_listeners(
+        self,
+        app: Starlette,
+        *,
+        port: int,
+        host: str,
+        on_ready: Callable[[Any, Any], None] | None = None,
+    ) -> None:
+        """Runs the main and the management uvicorn servers in the running event loop (issue #93).
+
+        ``on_ready(main_server, management_server)`` is called once both are bound, which is how a caller
+        reads the ports when ``0`` was asked for.
+        """
+        import uvicorn  # noqa: PLC0415 — lazy import, only needed at runtime
+
+        management = self._exposure.management
+        assert management is not None
+        main_server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, **SERVE_UVICORN_OPTIONS))
+        management_server = uvicorn.Server(
+            uvicorn.Config(
+                self.build_management(),
+                host=management.host,
+                port=management.port,
+                lifespan="off",
+                **SERVE_UVICORN_OPTIONS,
+            )
+        )
+        main_task = asyncio.create_task(_run_listener(main_server, "main", host, port))
+        management_task: asyncio.Task[None] | None = None
+        try:
+            await _until_started(main_server, main_task)
+            management_task = asyncio.create_task(
+                _run_listener(management_server, "management", management.host, management.port)
+            )
+            await _until_started(management_server, management_task)
+
+            for line in self.startup_lines(
+                port=_bound_port(main_server), management_port=_bound_port(management_server)
+            ):
+                print(line)
+            if on_ready is not None:
+                on_ready(main_server, management_server)
+            # Either one ending (a signal reaches uvicorn, or `should_exit` is set) ends both.
+            await asyncio.wait({main_task, management_task}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            # Main first (stop taking traffic), then management. Awaiting the main task runs the lifespan
+            # shutdown, which is where the plugins shut down: exactly once, also when startup failed.
+            main_server.should_exit = True
+            await asyncio.gather(main_task, return_exceptions=True)
+            management_server.should_exit = True
+            if management_task is not None:
+                await asyncio.gather(management_task, return_exceptions=True)
+        for task in (main_task, management_task):
+            if task is not None and not task.cancelled() and task.exception() is not None:
+                raise task.exception()  # pyright: ignore[reportGeneralTypeIssues]
 
     def export_openapi(
         self,
@@ -411,29 +535,57 @@ class ModularApi:
         finally:
             plugin_host.shutdown_sync()
 
-    def startup_lines(self, *, port: int = 8000) -> list[str]:
-        """The startup log: the effective exposure, then URLs only for registered endpoints."""
+    def startup_lines(self, *, port: int = 8000, management_port: int | None = None) -> list[str]:
+        """The startup log: the effective exposure, then URLs only for registered endpoints.
+
+        With a management listener (issue #93) the main health URLs are tagged ``(status only)``, then
+        ``Management listener -> ...`` and the URLs it serves follow. ``management_port`` is the port actually
+        bound (it differs from the configured one with port 0).
+        """
         paths = operational_route_paths(
             self._base_path,
             self._metrics_path if self._metrics_enabled else None,
             self._exposure.health_probes,
         )
         root = f"http://localhost:{port}"
+        management = self._exposure.management
+        status_only = "" if management is None else " (status only)"
         lines = [
             "Operational endpoints: "
             + describe_operational_exposure(self._exposure),
-            f"Health -> {root}{paths.health_path}",
+            f"Health -> {root}{paths.health_path}{status_only}",
         ]
         if paths.live_path is not None and paths.ready_path is not None:
-            lines.append(f"Liveness -> {root}{paths.live_path}")
-            lines.append(f"Readiness -> {root}{paths.ready_path}")
-        if self._exposure.docs is not None:
-            if self._exposure.docs.ui:
-                lines.append(f"Docs  -> {root}{paths.docs_path}")
-            lines.append(f"OpenAPI JSON -> {root}{paths.openapi_json_path}")
-            lines.append(f"OpenAPI YAML -> {root}{paths.openapi_yaml_path}")
+            lines.append(f"Liveness -> {root}{paths.live_path}{status_only}")
+            lines.append(f"Readiness -> {root}{paths.ready_path}{status_only}")
+        if management is None:
+            lines.extend(self._docs_lines(root, paths))
+            if paths.metrics_path is not None:
+                lines.append(f"Metrics -> {root}{paths.metrics_path}")
+            return lines
+
+        management_root = (
+            f"http://{management.host}:{management.port if management_port is None else management_port}"
+        )
+        lines.append(f"Management listener -> {management_root}")
+        lines.append(f"Health -> {management_root}{paths.health_path}")
+        if paths.live_path is not None and paths.ready_path is not None:
+            lines.append(f"Liveness -> {management_root}{paths.live_path}")
+            lines.append(f"Readiness -> {management_root}{paths.ready_path}")
+        lines.extend(self._docs_lines(management_root if management.docs else root, paths))
         if paths.metrics_path is not None:
-            lines.append(f"Metrics -> {root}{paths.metrics_path}")
+            lines.append(f"Metrics -> {management_root}{paths.metrics_path}")
+        return lines
+
+    def _docs_lines(self, root: str, paths: OperationalRoutePaths) -> list[str]:
+        """The docs URLs under the base of the listener that serves them."""
+        if self._exposure.docs is None:
+            return []
+        lines: list[str] = []
+        if self._exposure.docs.ui:
+            lines.append(f"Docs  -> {root}{paths.docs_path}")
+        lines.append(f"OpenAPI JSON -> {root}{paths.openapi_json_path}")
+        lines.append(f"OpenAPI YAML -> {root}{paths.openapi_yaml_path}")
         return lines
 
     # ── Private helpers ───────────────────────────────────────
@@ -512,6 +664,34 @@ class ModularApi:
 
         return plugin_host
 
+    def _build_management_app(
+        self,
+        plugin_host: RuntimePluginHost,
+        management: ManagementListener,
+        excluded_log_routes: list[str],
+    ) -> Starlette:
+        """The management ASGI app (issue #93): request logging and the operational routes that moved.
+
+        Application middlewares, plugin middlewares, tracing and the metrics middleware are not added, so
+        management traffic is not counted and no application auth or CORS applies to it. Business routes
+        are not mounted, so they answer 404. It has no lifespan: the plugins shut down with the main app's.
+        """
+        routes: list[Route | Mount] = list(
+            plugin_host.build_routes(filter=lambda route: moves_to_management(route, management.docs))
+        )
+        app = Starlette(routes=routes)
+        app.add_middleware(
+            logging_middleware(
+                log_level=self._log_level,
+                service_name=self._title,
+                excluded_routes=excluded_log_routes,
+                trace_field_formatter=(
+                    self._tracing.trace_field_formatter if self._tracing else None
+                ),
+            ),
+        )
+        return app
+
     def _collect_routes(self) -> list[Route | Mount]:
         """Collect all module routes."""
         routes: list[Route | Mount] = []
@@ -550,3 +730,31 @@ def _tracing_excluded_routes(operational_paths: OperationalRoutePaths) -> tuple[
     if metrics_path is not None:
         paths.append(metrics_path)
     return tuple(paths)
+
+
+async def _run_listener(server: Any, name: str, host: str, port: int) -> None:
+    """Runs one uvicorn server and turns its bind failure into an exception.
+
+    uvicorn logs a bind failure and calls ``sys.exit(1)``, after running the lifespan shutdown. A
+    ``SystemExit`` inside a task would stop the event loop, so it becomes an ``OSError`` here.
+    """
+    try:
+        await server.serve()
+    except SystemExit:
+        raise OSError(
+            f"[modular_api] Could not bind the {name} listener on {host}:{port} (see the uvicorn log above)."
+        ) from None
+
+
+async def _until_started(server: Any, task: asyncio.Task[None]) -> None:
+    """Waits until the server is accepting connections; raises what ended its task if it never did."""
+    while not server.started and not task.done():
+        await asyncio.sleep(0.01)
+    if server.started:
+        return
+    await task
+    raise RuntimeError("[modular_api] A listener stopped before it started.")
+
+
+def _bound_port(server: Any) -> int:
+    return int(server.servers[0].sockets[0].getsockname()[1])
