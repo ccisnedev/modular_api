@@ -2,23 +2,37 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from collections.abc import Callable
 from typing import Any
 
+from starlette.exceptions import HTTPException
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
 from modular_api.core.health.health_service import HealthService
 from modular_api.core.metrics.metric import Counter, Gauge, Histogram
 from modular_api.core.metrics.metric_registry import MetricRegistry
 from modular_api.core.metrics.metrics_middleware import metrics_middleware
-from modular_api.core.operational_exposure import HealthDetails, OperationalExposure
+from modular_api.core.operational_exposure import (
+    HealthDetails,
+    OperationalExposure,
+    is_valid_challenge,
+)
+from modular_api.core.operational_guard import (
+    OperationalGuard,
+    OperationalRequest,
+    evaluate_guard,
+    operational_request_from,
+)
 from modular_api.core.plugin import (
     Capability,
     Plugin,
     PluginHost,
     PluginManifest,
     PluginMiddleware,
+    PluginRequestContext,
     PluginRoute,
     RegisteredPluginRouteView,
+    native_request_of,
 )
 from modular_api.graphql.runtime import GraphqlOptions, GraphqlRuntimePlugin
 from modular_api.openapi.openapi import build_openapi_spec, json_to_yaml
@@ -88,6 +102,7 @@ def build_runtime_plugins(
     requests_in_flight: Gauge | None = None,
     request_duration: Histogram | None = None,
     metrics_path: str | None = None,
+    metrics_authorize: OperationalGuard | None = None,
 ) -> list[Plugin]:
     plugins: list[Plugin] = [
         _HealthRuntimePlugin(health_service, exposure.health_details),
@@ -110,6 +125,8 @@ def build_runtime_plugins(
                 requests_in_flight=requests_in_flight,
                 request_duration=request_duration,
                 registered_paths=registered_paths,
+                authorize=metrics_authorize,
+                challenge=exposure.challenge,
             )
         )
 
@@ -127,10 +144,12 @@ def build_runtime_plugins(
             spec=spec,
             spec_yaml=spec_yaml,
             serve_routes=exposure.docs is not None,
+            authorize=None if exposure.docs is None else exposure.docs.authorize,
+            challenge=exposure.challenge,
         )
     )
     if exposure.docs is not None and exposure.docs.ui:
-        plugins.append(_DocsRuntimePlugin())
+        plugins.append(_DocsRuntimePlugin(exposure.docs.authorize, exposure.challenge))
     return plugins
 
 
@@ -146,14 +165,17 @@ class _HealthRuntimePlugin(Plugin):
         self._details = details
 
     def setup(self, host: PluginHost) -> None:
-        async def _handler(context: Any) -> Response:
+        async def _handler(context: PluginRequestContext) -> Response:
+            show_details = await self._show_details(context)
             health = await self._health_service.evaluate()
             # `status` is the only required field of the format (draft-inadarei-api-health-check);
             # version, release id and check output stay private unless details are exposed (#90).
             return JSONResponse(
-                content=health.to_json() if self._details == "always" else {"status": health.status.to_json()},
+                content=health.to_json() if show_details else {"status": health.status.to_json()},
                 status_code=health.http_status_code,
                 media_type="application/health+json",
+                # The answer depends on the caller's credentials, so no cache may reuse it for someone else.
+                headers=None if isinstance(self._details, str) else _NO_STORE,
             )
 
         host.register_route(
@@ -165,6 +187,25 @@ class _HealthRuntimePlugin(Plugin):
                 handler=_handler,
             )
         )
+
+    async def _show_details(self, context: PluginRequestContext) -> bool:
+        """Protected details never turn into 401/403/404: a probe without credentials still gets the status.
+
+        A guard that fails also yields the status only, logged, instead of a 500 that would read as down.
+        """
+        details = self._details
+        if isinstance(details, str):
+            return details == "always"
+        try:
+            decision = await evaluate_guard(details.authorize, _request_for_guard(context))
+            return decision.result == "allow"
+        except Exception as error:  # noqa: BLE001 - fail closed to the status-only document
+            if context.logger is not None:
+                context.logger.error(
+                    "Operational guard failed; serving /health without details",
+                    fields={"error": str(error)},
+                )
+            return False
 
 
 class _MetricsRuntimePlugin(Plugin):
@@ -178,6 +219,8 @@ class _MetricsRuntimePlugin(Plugin):
         requests_in_flight: Gauge,
         request_duration: Histogram,
         registered_paths: list[str],
+        authorize: OperationalGuard | None,
+        challenge: str | None,
     ) -> None:
         self.manifest = PluginManifest(
             id="modular_api.metrics",
@@ -192,6 +235,8 @@ class _MetricsRuntimePlugin(Plugin):
         self._requests_in_flight = requests_in_flight
         self._request_duration = request_duration
         self._registered_paths = registered_paths
+        self._authorize = authorize
+        self._challenge = challenge
 
     def setup(self, host: PluginHost) -> None:
         paths = operational_route_paths(self._base_path, self._metrics_path)
@@ -224,12 +269,14 @@ class _MetricsRuntimePlugin(Plugin):
             )
         )
 
-        async def _handler(context: Any) -> Response:
+        def _serve(_: PluginRequestContext) -> Response:
             return Response(
                 content=self._registry.serialize(),
                 status_code=200,
                 media_type="text/plain; version=0.0.4; charset=utf-8",
             )
+
+        _handler = _guarded(self._authorize, self._challenge, _serve)
 
         host.register_route(
             PluginRoute(
@@ -250,6 +297,8 @@ class _OpenApiRuntimePlugin(Plugin):
         spec: dict[str, Any],
         spec_yaml: str,
         serve_routes: bool,
+        authorize: OperationalGuard | None,
+        challenge: str | None,
     ) -> None:
         self.manifest = PluginManifest(
             id="modular_api.openapi",
@@ -262,6 +311,8 @@ class _OpenApiRuntimePlugin(Plugin):
         self._spec_yaml = spec_yaml
         # False with `docs=False`: the spec is still built for other plugins, but not served.
         self._serve_routes = serve_routes
+        self._authorize = authorize
+        self._challenge = challenge
 
     def setup(self, host: PluginHost) -> None:
         # User plugins run setup() before official plugins, so their routes are
@@ -285,19 +336,22 @@ class _OpenApiRuntimePlugin(Plugin):
         if not self._serve_routes:
             return
 
-        async def _json_handler(context: Any) -> Response:
+        def _serve_json(_: PluginRequestContext) -> Response:
             return Response(
                 content=json.dumps(self._spec, indent=2),
                 status_code=200,
                 media_type="application/json; charset=utf-8",
             )
 
-        async def _yaml_handler(context: Any) -> Response:
+        def _serve_yaml(_: PluginRequestContext) -> Response:
             return Response(
                 content=self._spec_yaml,
                 status_code=200,
                 media_type="application/x-yaml; charset=utf-8",
             )
+
+        _json_handler = _guarded(self._authorize, self._challenge, _serve_json)
+        _yaml_handler = _guarded(self._authorize, self._challenge, _serve_yaml)
 
         host.register_route(
             PluginRoute(
@@ -320,7 +374,9 @@ class _OpenApiRuntimePlugin(Plugin):
 
 
 class _DocsRuntimePlugin(Plugin):
-    def __init__(self) -> None:
+    def __init__(self, authorize: OperationalGuard | None, challenge: str | None) -> None:
+        self._authorize = authorize
+        self._challenge = challenge
         self.manifest = PluginManifest(
             id="modular_api.docs",
             display_name="Docs Plugin",
@@ -336,8 +392,10 @@ class _DocsRuntimePlugin(Plugin):
             spec_url=openapi_spec.spec_url,
         )
 
-        async def _handler(context: Any) -> Response:
+        def _serve(_: PluginRequestContext) -> Response:
             return HTMLResponse(html)
+
+        _handler = _guarded(self._authorize, self._challenge, _serve)
 
         host.register_route(
             PluginRoute(
@@ -348,6 +406,58 @@ class _DocsRuntimePlugin(Plugin):
                 handler=_handler,
             )
         )
+
+
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _guarded(
+    authorize: OperationalGuard | None,
+    default_challenge: str | None,
+    handler: Callable[[PluginRequestContext], Response],
+) -> Callable[[PluginRequestContext], Any]:
+    """Wraps an operational handler with its access.
+
+    A public handler is returned unchanged. A protected one runs the guard first; a guard that raises
+    or misbehaves propagates to the 500 handler, so the endpoint's content is never served by mistake.
+    """
+    if authorize is None:
+        return handler
+    guard: OperationalGuard = authorize
+
+    async def _protected(context: PluginRequestContext) -> Response:
+        decision = await evaluate_guard(guard, _request_for_guard(context))
+        # Every answer of a protected endpoint depends on the caller's credentials (RFC 9111 section 5.2.2.5).
+        if decision.result == "allow":
+            response = handler(context)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        if decision.result == "unauthenticated":
+            # RFC 9110 section 15.5.2: a 401 MUST carry WWW-Authenticate. The framework never invents a scheme.
+            challenge = decision.challenge if decision.challenge is not None else default_challenge
+            if challenge is None or not is_valid_challenge(challenge):
+                raise RuntimeError(
+                    "[modular_api] An operational guard returned 'unauthenticated' without a valid challenge, "
+                    "and no `operational_challenge` is configured. A 401 without WWW-Authenticate is not sent."
+                )
+            return JSONResponse(
+                {"error": "Unauthorized"},
+                status_code=401,
+                headers={"WWW-Authenticate": challenge, **_NO_STORE},
+            )
+        if decision.result == "forbidden":
+            return JSONResponse({"error": "Forbidden"}, status_code=403, headers=_NO_STORE)
+        # not_found: the framework's own 404, so a hidden endpoint answers exactly like a path that does not exist.
+        raise HTTPException(status_code=404)
+
+    return _protected
+
+
+def _request_for_guard(context: PluginRequestContext) -> OperationalRequest:
+    request = native_request_of(context)
+    if request is None:
+        raise RuntimeError("[modular_api] The native request is not available to the operational guard.")
+    return operational_request_from(request)
 
 
 def _normalize_base_path(base_path: str) -> str:

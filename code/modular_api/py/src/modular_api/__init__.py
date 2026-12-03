@@ -24,6 +24,14 @@ from modular_api.core.operational_exposure import (
     DocsExposure,
     HealthDetails,
     HealthOptions,
+    MetricsExposure,
+    ProtectedAccess,
+)
+from modular_api.core.operational_guard import (
+    GuardResult,
+    OperationalGuard,
+    OperationalHeaders,
+    OperationalRequest,
 )
 from modular_api.core.plugin import (
     HOST_API_VERSION,
@@ -67,6 +75,12 @@ __all__ = [
     "HEALTH_DETAILS_DEFAULT_WARNING",
     "HealthDetails",
     "HealthOptions",
+    "GuardResult",
+    "MetricsExposure",
+    "OperationalGuard",
+    "OperationalHeaders",
+    "OperationalRequest",
+    "ProtectedAccess",
     "HostMetadata",
     "ApiRegistry",
     "Counter",
