@@ -18,6 +18,13 @@ from modular_api.core.modular_api import ModularApi
 from modular_api.core.metrics.metric_registry import MetricRegistry, MetricsRegistrar
 from modular_api.core.metrics.metrics_middleware import metrics_handler, metrics_middleware
 from modular_api.core.module_builder import ModuleBuilder
+from modular_api.core.operational_exposure import (
+    DOCS_DEFAULT_WARNING,
+    HEALTH_DETAILS_DEFAULT_WARNING,
+    DocsExposure,
+    HealthDetails,
+    HealthOptions,
+)
 from modular_api.core.plugin import (
     HOST_API_VERSION,
     Capability,
@@ -55,6 +62,11 @@ from modular_api.openapi.openapi import (
 from modular_api.openapi.swagger_docs import swagger_docs_handler
 
 __all__ = [
+    "DOCS_DEFAULT_WARNING",
+    "DocsExposure",
+    "HEALTH_DETAILS_DEFAULT_WARNING",
+    "HealthDetails",
+    "HealthOptions",
     "HostMetadata",
     "ApiRegistry",
     "Counter",
