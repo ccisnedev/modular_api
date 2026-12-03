@@ -47,7 +47,7 @@ class HealthOptions:
     - ``"always"``: the full document (version, release id and every check with its output).
     - ``ProtectedAccess(authorize=guard)``: the full document when the guard allows the caller; the
       ``status``-only document otherwise, with the same 200/503, so probes keep working without credentials.
-    - ``None`` (unset): ``"always"`` today, with a deprecation warning. From 0.9.0: ``"never"``.
+    - ``None`` (unset): ``"never"`` (default since 0.9.0).
     """
 
     details: HealthDetails | None = None
@@ -87,20 +87,6 @@ class OperationalExposure:
     metrics: ResolvedMetrics | None
     #: Default ``WWW-Authenticate`` challenge for a guard that answers ``unauthenticated`` without one.
     challenge: str | None
-    #: Warnings to emit at startup because an option was left unset.
-    warnings: tuple[str, ...]
-
-
-DOCS_DEFAULT_WARNING = (
-    "[modular_api] `docs` is not set, so /docs, /openapi.json and /openapi.yaml are public. "
-    "From 0.9.0 the default is `docs=False`. Set `docs` explicitly to keep the current behavior (issue #90)."
-)
-
-HEALTH_DETAILS_DEFAULT_WARNING = (
-    "[modular_api] `health.details` is not set, so /health returns the version, the release id and every check "
-    "with its output. From 0.9.0 the default is 'never'. Set `health.details` explicitly to keep the current "
-    "behavior (issue #90)."
-)
 
 
 def resolve_operational_exposure(
@@ -111,18 +97,14 @@ def resolve_operational_exposure(
     metrics_path: object = None,
     operational_challenge: object = None,
 ) -> OperationalExposure:
-    """Validates the options and applies today's defaults.
+    """Validates the options and applies the defaults: nothing operational is exposed unless asked for
+    (``docs=False``, ``details="never"``, metrics off).
 
     Anything that is not a supported value raises ``ValueError``, so a typo or an option from a later
     release never falls back to public exposure. This is a runtime check: type hints are not enough.
     """
-    warnings: list[str] = []
-
     resolved_docs: ResolvedDocs | None
-    if docs is None:
-        resolved_docs = ResolvedDocs(ui=True, authorize=None)
-        warnings.append(DOCS_DEFAULT_WARNING)
-    elif docs is False:
+    if docs is None or docs is False:
         resolved_docs = None
     elif type(docs) is DocsExposure and type(docs.ui) is bool:
         resolved_docs = ResolvedDocs(ui=docs.ui, authorize=_resolve_access("docs", docs.access, docs.authorize))
@@ -141,8 +123,7 @@ def resolve_operational_exposure(
     details: object = None if health is None else health.details
     health_details: HealthDetails
     if details is None:
-        health_details = "always"
-        warnings.append(HEALTH_DETAILS_DEFAULT_WARNING)
+        health_details = "never"
     elif details == "never" or details == "always":
         health_details = details
     elif type(details) is ProtectedAccess and callable(details.authorize):
@@ -169,7 +150,6 @@ def resolve_operational_exposure(
         health_details=health_details,
         metrics=resolved_metrics,
         challenge=challenge,
-        warnings=tuple(warnings),
     )
 
 

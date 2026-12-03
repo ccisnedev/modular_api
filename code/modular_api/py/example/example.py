@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import sys
 
-from modular_api import LogLevel, ModularApi
+from modular_api import DocsExposure, HealthOptions, LogLevel, MetricsExposure, ModularApi
 
 from .health.always_pass_health_check import AlwaysPassHealthCheck
 from .modules.greetings.greetings_builder import build_greetings_module
@@ -45,7 +45,10 @@ def main() -> None:
         #     {"url": "https://miapi.example.com", "description": "Production"},
         #     {"url": "http://192.168.5.82:8080", "description": "LAN"},
         # ],
-        metrics_enabled=True,
+        # Operational endpoints are off by default; this example opts in to all of them.
+        docs=DocsExposure(),
+        health=HealthOptions(details="always"),
+        metrics=MetricsExposure(),
         log_level=LogLevel.debug,
     )
 

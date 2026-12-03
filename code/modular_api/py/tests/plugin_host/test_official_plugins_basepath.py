@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from starlette.testclient import TestClient
 
-from modular_api import ModularApi
+from modular_api import DocsExposure, HealthOptions, MetricsExposure, ModularApi
 
 
 def test_operational_endpoints_resolve_under_shared_base_path() -> None:
@@ -10,7 +10,9 @@ def test_operational_endpoints_resolve_under_shared_base_path() -> None:
         base_path="/api",
         title="Plugin Ops",
         version="1.0.0",
-        metrics_enabled=True,
+        docs=DocsExposure(),
+        health=HealthOptions(details="always"),
+        metrics=MetricsExposure(),
     )
 
     client = TestClient(api.build())
