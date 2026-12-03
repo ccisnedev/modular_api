@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.3](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.2...modular_api-v0.9.3) (2026-12-03)
+
+
+### Features
+
+* **dart:** optional management listener for operational endpoints ([#93](https://github.com/ccisnedev/modular_api/issues/93)) ([#118](https://github.com/ccisnedev/modular_api/issues/118)) ([a383e9e](https://github.com/ccisnedev/modular_api/commit/a383e9ef7ed2cadff9a15c853e4972010f396b06))
+* **py:** optional management listener for operational endpoints ([#93](https://github.com/ccisnedev/modular_api/issues/93)) ([#119](https://github.com/ccisnedev/modular_api/issues/119)) ([0c72dc6](https://github.com/ccisnedev/modular_api/commit/0c72dc602ded52d4837c87ca39f435245a58cc52))
+* **ts:** optional management listener for operational endpoints ([#93](https://github.com/ccisnedev/modular_api/issues/93)) ([#116](https://github.com/ccisnedev/modular_api/issues/116)) ([43bec76](https://github.com/ccisnedev/modular_api/commit/43bec76dfb60415039bfa70125af99b6c9208596))
+
 ## [0.9.2](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.1...modular_api-v0.9.2) (2026-12-03)
 
 
