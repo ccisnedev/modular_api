@@ -240,6 +240,7 @@ assembly as `serve()`, on a plugin host that never listens:
 | SDK | Call |
 |---|---|
 | TypeScript | `await api.exportOpenApi({ format: 'json' \| 'yaml', servers? })` |
+| Dart | `await api.exportOpenApi(format: OpenApiFormat.json \| OpenApiFormat.yaml, servers: ...)` |
 | Python | `api.export_openapi(format="json" \| "yaml", servers=None)` (synchronous; a plugin with an async `shutdown` needs it called outside a running event loop) |
 
 - The result is identical to what `/openapi.json` or `/openapi.yaml` serves for the same
