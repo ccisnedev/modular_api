@@ -233,6 +233,7 @@ class ModularApi:
         operational_paths = operational_route_paths(
             self._base_path,
             self._metrics_path if self._metrics_enabled else None,
+            self._exposure.health_probes,
         )
         plugin_host = self._set_up_plugins(
             port=port, servers=self._servers, health_service=self._health_service
@@ -296,6 +297,8 @@ class ModularApi:
             operational_paths.openapi_json_path,
             operational_paths.openapi_yaml_path,
         ]
+        if operational_paths.live_path is not None and operational_paths.ready_path is not None:
+            excluded_log_routes.extend([operational_paths.live_path, operational_paths.ready_path])
         if operational_paths.metrics_path is not None:
             excluded_log_routes.append(operational_paths.metrics_path)
         app.add_middleware(
@@ -413,6 +416,7 @@ class ModularApi:
         paths = operational_route_paths(
             self._base_path,
             self._metrics_path if self._metrics_enabled else None,
+            self._exposure.health_probes,
         )
         root = f"http://localhost:{port}"
         lines = [
@@ -420,6 +424,9 @@ class ModularApi:
             + describe_operational_exposure(self._exposure),
             f"Health -> {root}{paths.health_path}",
         ]
+        if paths.live_path is not None and paths.ready_path is not None:
+            lines.append(f"Liveness -> {root}{paths.live_path}")
+            lines.append(f"Readiness -> {root}{paths.ready_path}")
         if self._exposure.docs is not None:
             if self._exposure.docs.ui:
                 lines.append(f"Docs  -> {root}{paths.docs_path}")
@@ -537,6 +544,8 @@ def _tracing_excluded_routes(operational_paths: OperationalRoutePaths) -> tuple[
         operational_paths.openapi_json_path,
         operational_paths.openapi_yaml_path,
     ]
+    if operational_paths.live_path is not None and operational_paths.ready_path is not None:
+        paths.extend([operational_paths.live_path, operational_paths.ready_path])
     metrics_path = operational_paths.metrics_path
     if metrics_path is not None:
         paths.append(metrics_path)
