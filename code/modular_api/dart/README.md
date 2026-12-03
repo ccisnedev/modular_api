@@ -39,9 +39,9 @@ curl -X POST http://localhost:8080/api/greetings/hello \
 {"message":"Hello, World!"}
 ```
 
-**Docs** → `http://localhost:8080/api/docs` *(unless `docs: DocsExposure.off()`)*
+**Docs** → `http://localhost:8080/api/docs` *(when `docs` is enabled)*
 **Health** → `http://localhost:8080/api/health`
-**OpenAPI JSON** → `http://localhost:8080/api/openapi.json` *(also /api/openapi.yaml; unless `docs: DocsExposure.off()`)*
+**OpenAPI JSON** → `http://localhost:8080/api/openapi.json` *(also /api/openapi.yaml; when `docs` is enabled)*
 **Metrics** → `http://localhost:8080/api/metrics` *(opt-in)*
 
 See `example/example.dart` for the full implementation including Input, Output, UseCase with `validate()`, and the builder.
@@ -63,9 +63,8 @@ final api = ModularApi(
   `DocsExposure.public(ui: false)` serves the spec without Swagger UI.
 - `HealthDetails.never` keeps `/health` public for probes but hides the version,
   the release id and every check's output. `HealthDetails.always` returns the full document.
-- Until 0.9.0, leaving either option unset keeps today's behavior and logs a
-  deprecation warning. **From 0.9.0 the defaults are `DocsExposure.off()` and
-  `HealthDetails.never`.**
+- Since 0.9.0 the defaults are `DocsExposure.off()` and `HealthDetails.never`.
+  See the [migration guide](https://github.com/ccisnedev/modular_api/blob/main/docs/migration/0.8-to-0.9.md).
 - Since 0.8.5, `DocsExposure.protected`, `HealthOptions.protected` and
   `MetricsExposure.protected` take an `authorize` guard. It receives an
   `OperationalRequest` (method, path, case-insensitive headers, direct-peer

@@ -109,6 +109,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Example API',
         version: '1.0.0',
       );

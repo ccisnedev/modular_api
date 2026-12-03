@@ -13,7 +13,12 @@ void main() {
   for (final version in ['2.0.0', '9.9.9']) {
     test('openapi.json and openapi.yaml carry info.version $version', () async {
       final api =
-          ModularApi(basePath: '/api', title: 'Versioned', version: version);
+          ModularApi(
+        basePath: '/api',
+        title: 'Versioned',
+        version: version,
+        docs: const DocsExposure.public(),
+      );
       final server = await api.serve(port: 0);
       addTearDown(() => server.close(force: true));
 

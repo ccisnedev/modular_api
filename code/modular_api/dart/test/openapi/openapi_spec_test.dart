@@ -149,6 +149,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Test API',
         version: '1.0.0',
       );
@@ -214,6 +215,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Test API',
         version: '1.0.0',
       );
@@ -279,6 +281,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Consistency Test',
         version: '2.0.0',
       );
@@ -332,6 +335,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Default Servers',
         version: '1.0.0',
       );
@@ -358,6 +362,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Custom Servers',
         version: '1.0.0',
         servers: [
@@ -388,6 +393,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Multi Servers',
         version: '1.0.0',
         servers: [
@@ -419,6 +425,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Described Servers',
         version: '1.0.0',
         servers: [

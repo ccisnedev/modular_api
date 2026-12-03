@@ -90,8 +90,12 @@ class ObserverPlugin implements Plugin, ValidatingPlugin {
 void main() {
   group('Plugin OpenAPI contributions (ADR-0003)', () {
     test('documents plugin routes that declare an openapi operation', () async {
-      final api = ModularApi(basePath: '/api', title: 'ADR3', version: '1.0.0')
-        ..plugin(BinaryPlugin());
+      final api = ModularApi(
+        basePath: '/api',
+        title: 'ADR3',
+        version: '1.0.0',
+        docs: const DocsExposure.public(),
+      )..plugin(BinaryPlugin());
 
       final server = await api.serve(port: 0);
       addTearDown(() => server.close(force: true));
@@ -120,8 +124,12 @@ void main() {
     test(
         'does not document plugin routes without an openapi operation, '
         'nor operational routes', () async {
-      final api = ModularApi(basePath: '/api', title: 'ADR3', version: '1.0.0')
-        ..plugin(BinaryPlugin());
+      final api = ModularApi(
+        basePath: '/api',
+        title: 'ADR3',
+        version: '1.0.0',
+        docs: const DocsExposure.public(),
+      )..plugin(BinaryPlugin());
 
       final server = await api.serve(port: 0);
       addTearDown(() => server.close(force: true));
@@ -166,7 +174,7 @@ void main() {
         basePath: '/api',
         title: 'ADR3',
         version: '1.0.0',
-        metricsEnabled: true,
+        metrics: const MetricsExposure.public(),
       )..plugin(BinaryPlugin());
 
       final server = await api.serve(port: 0);

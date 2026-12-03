@@ -21,6 +21,7 @@ void main() {
 
       final api = ModularApi(
         basePath: '/api',
+        docs: const DocsExposure.public(),
         title: 'Pet Store',
         version: '1.0.0',
       );
