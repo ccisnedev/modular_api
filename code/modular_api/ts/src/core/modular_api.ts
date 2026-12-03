@@ -56,7 +56,7 @@ export interface ModularApiOptions {
    * `false` does not register them. `{ access: 'public', ui: false }` serves the spec without Swagger UI.
    * `{ access: 'protected', authorize }` serves them only when the guard allows the caller.
    *
-   * Default today: public, with a deprecation warning at startup. From 0.9.0: `false`.
+   * Default: `false` (since 0.9.0).
    */
   docs?: DocsOption;
   /**
@@ -64,7 +64,7 @@ export interface ModularApiOptions {
    * `details: 'never'` returns only `{"status": ...}` with the same 200/503 codes.
    * `details: { access: 'protected', authorize }` returns the full document only to allowed callers.
    *
-   * Default today: `details: 'always'`, with a deprecation warning at startup. From 0.9.0: `'never'`.
+   * Default: `details: 'never'` (since 0.9.0).
    */
   health?: HealthOptions;
   /**
@@ -481,10 +481,6 @@ export class ModularApi {
       // Register middlewares before routes
       for (const mw of this.middlewares) {
         this.app.use(mw);
-      }
-
-      for (const warning of this.exposure.warnings) {
-        console.warn(warning);
       }
 
       pluginHost.applyMiddlewares('preHandler', this.app);

@@ -26,7 +26,11 @@ describe('GET /api/docs — docs-ui (PRD-003)', () => {
   });
 
   async function startServer(title = 'Test API'): Promise<Server> {
-    const api = new ModularApi({ title });
+    const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
+      title,
+    });
     server = await api.serve({ port: 0 });
     return server;
   }

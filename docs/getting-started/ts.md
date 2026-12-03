@@ -72,7 +72,12 @@ function buildGreetingsModule(m: ModuleBuilder): void {
   });
 }
 
-const api = new ModularApi({ basePath: '/api/v1', title: 'My Service', version: '1.0.0' });
+const api = new ModularApi({
+  basePath: '/api/v1',
+  title: 'My Service',
+  version: '1.0.0',
+  docs: { access: 'public' }, // off by default since 0.9.0; enable it where you want it
+});
 api.module('greetings', buildGreetingsModule);
 await api.serve({ port: 8080 });
 ```
@@ -88,9 +93,9 @@ Operational endpoints (all under the configured `basePath`):
 
 | Endpoint | URL |
 |---|---|
-| Swagger UI | `http://localhost:8080/api/v1/docs` |
+| Swagger UI (with `docs` enabled) | `http://localhost:8080/api/v1/docs` |
 | Health | `http://localhost:8080/api/v1/health` |
-| OpenAPI spec | `http://localhost:8080/api/v1/openapi.json` (also `.yaml`) |
+| OpenAPI spec (with `docs` enabled) | `http://localhost:8080/api/v1/openapi.json` (also `.yaml`) |
 | Metrics (opt-in) | `http://localhost:8080/api/v1/metrics` |
 
 ## Next steps

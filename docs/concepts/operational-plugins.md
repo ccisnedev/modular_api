@@ -82,10 +82,10 @@ ModularApi(
 - The startup log shows the effective exposure, e.g.
   `Operational endpoints: docs=off health.details=never metrics=off`.
 
-**Defaults.** Until 0.9.0, an unset `docs` keeps the docs public and an unset `health.details`
-keeps the full document, and each logs a deprecation warning at startup. From 0.9.0 the defaults
-are `docs: false` and `health.details: 'never'`. To keep the previous behavior, set
-`docs: { access: 'public' }` and `health: { details: 'always' }`. To enable docs only in
+**Defaults.** Since 0.9.0 the defaults are `docs: false` and `health.details: 'never'`, with no
+warning. In 0.8.4 and 0.8.5 an unset option kept the docs public and the full health document and
+logged a deprecation warning. To keep that behavior, set `docs: { access: 'public' }` and
+`health: { details: 'always' }` (see the [migration guide](../migration/0.8-to-0.9.md)). To enable docs only in
 development, set `docs` from your own configuration; the framework does not infer it from the
 environment.
 
@@ -161,8 +161,8 @@ ModularApi(
 [IETF Health Check Response](https://datatracker.ietf.org/doc/html/draft-inadarei-api-health-check)
 with `Content-Type: application/health+json`.
 
-With `health.details: 'always'` (the default until 0.9.0) and no registered checks it responds 200
-with:
+With `health.details: 'always'` (the default until 0.9.0; since then `'never'`, which returns
+only `{"status": "pass"}`) and no registered checks it responds 200 with:
 
 ```json
 { "status": "pass", "version": "1.0.0", "releaseId": "1.0.0-debug", "checks": {} }

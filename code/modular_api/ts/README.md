@@ -35,9 +35,9 @@ curl -X POST http://localhost:8080/api/greetings/hello \
 { "message": "Hello, World!" }
 ```
 
-**Docs** → `http://localhost:8080/api/docs` _(unless `docs: false`)_
+**Docs** → `http://localhost:8080/api/docs` _(when `docs` is enabled)_
 **Health** → `http://localhost:8080/api/health`
-**OpenAPI JSON** → `http://localhost:8080/api/openapi.json` _(also /api/openapi.yaml; unless `docs: false`)_
+**OpenAPI JSON** → `http://localhost:8080/api/openapi.json` _(also /api/openapi.yaml; when `docs` is enabled)_
 **Metrics** → `http://localhost:8080/api/metrics` _(opt-in)_
 
 See `example/example.ts` for the full implementation including Input, Output, UseCase with `validate()`, and the builder.
@@ -109,9 +109,9 @@ const api = new ModularApi({
   `{ access: 'public', ui: false }` serves the spec without Swagger UI.
 - `health.details: 'never'` keeps `/health` public for probes but hides the version,
   the release id and every check's output. `'always'` returns the full document.
-- Until 0.9.0, leaving either option unset keeps today's behavior and logs a
-  deprecation warning. **From 0.9.0 the defaults are `docs: false` and
-  `health.details: 'never'`.**
+- **Since 0.9.0 the defaults are `docs: false` and `health.details: 'never'`**: an API
+  exposes no documentation and no health detail unless configured to. See the
+  [migration guide](https://github.com/ccisnedev/modular_api/blob/main/docs/migration/0.8-to-0.9.md).
 - Since 0.8.5, `docs`, `health.details` and `metrics` accept
   `{ access: 'protected', authorize }`. The guard receives an `OperationalRequest`
   (method, path, case-insensitive headers, direct-peer `remoteAddress`) and returns
@@ -146,8 +146,8 @@ See [Exposure](https://github.com/ccisnedev/modular_api/blob/main/docs/concepts/
 - Constructor-based unit testing with fake dependency injection
 - `cors()` middleware — built-in CORS support
 - All public endpoints resolve under the configured `basePath`.
-- Swagger UI at `/{basePath}/docs` — auto-generated from registered use cases (see `docs`)
-- OpenAPI spec at `/{basePath}/openapi.json` and `/{basePath}/openapi.yaml` — raw spec download (see `docs`)
+- Swagger UI at `/{basePath}/docs` — auto-generated from registered use cases (opt-in, see `docs`)
+- OpenAPI spec at `/{basePath}/openapi.json` and `/{basePath}/openapi.yaml` — raw spec download (opt-in, see `docs`)
 - Health check at `GET /{basePath}/health` — [IETF Health Check Response Format](doc/health_check_guide.md)
 - Prometheus metrics at `GET /{basePath}/metrics` — [Prometheus exposition format](doc/metrics_guide.md)
 - Structured JSON logging — Loki/Grafana compatible, [request-scoped with trace_id](doc/logger_guide.md)
