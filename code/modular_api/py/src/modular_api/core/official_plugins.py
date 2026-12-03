@@ -38,7 +38,7 @@ from modular_api.graphql.runtime import GraphqlOptions, GraphqlRuntimePlugin
 from modular_api.openapi.openapi import build_openapi_spec, json_to_yaml
 from modular_api.openapi.swagger_docs import build_swagger_docs_html
 
-_OPENAPI_SPEC_CAPABILITY_ID = "modular_api.openapi.spec"
+OPENAPI_SPEC_CAPABILITY_ID = "modular_api.openapi.spec"
 _OFFICIAL_PLUGIN_HOST_RANGE = ">=0.1.0 <0.2.0"
 
 
@@ -91,7 +91,7 @@ def build_runtime_plugins(
     base_path: str,
     title: str,
     version: str,
-    port: int,
+    port: int | None = None,
     health_service: HealthService,
     exposure: OperationalExposure,
     graphql: GraphqlOptions | None,
@@ -323,7 +323,7 @@ class _OpenApiRuntimePlugin(Plugin):
         paths = operational_route_paths(self._base_path)
         host.expose_capability(
             Capability(
-                id=_OPENAPI_SPEC_CAPABILITY_ID,
+                id=OPENAPI_SPEC_CAPABILITY_ID,
                 version="1.0.0",
                 value=_OpenApiCapability(
                     spec_url=paths.openapi_json_path,
@@ -385,7 +385,7 @@ class _DocsRuntimePlugin(Plugin):
         )
 
     def setup(self, host: PluginHost) -> None:
-        capability = host.require_capability(_OPENAPI_SPEC_CAPABILITY_ID)
+        capability = host.require_capability(OPENAPI_SPEC_CAPABILITY_ID)
         openapi_spec = capability.value
         html = build_swagger_docs_html(
             title=host.metadata().title,

@@ -23,6 +23,7 @@ Usage::
 from __future__ import annotations
 
 import inspect
+import json
 from contextlib import asynccontextmanager
 from typing import Any, Callable, Literal
 
@@ -52,6 +53,7 @@ from modular_api.core.operational_exposure import (
     resolve_operational_exposure,
 )
 from modular_api.core.official_plugins import (
+    OPENAPI_SPEC_CAPABILITY_ID,
     OperationalRoutePaths,
     build_runtime_plugins,
     operational_route_paths,
@@ -232,62 +234,9 @@ class ModularApi:
             self._base_path,
             self._metrics_path if self._metrics_enabled else None,
         )
-        runtime_plugins = [
-            *self._plugins,
-            *build_runtime_plugins(
-                base_path=self._base_path,
-                title=self._title,
-                version=self._version,
-                port=port,
-                health_service=self._health_service,
-                exposure=self._exposure,
-                graphql=self._graphql,
-                registered_paths=[route.path for route in api_registry.routes],
-                servers=self._servers,
-                metric_registry=self._metric_registry,
-                requests_total=self._http_requests_total,
-                requests_in_flight=self._http_requests_in_flight,
-                request_duration=self._http_request_duration,
-                metrics_path=self._metrics_path if self._metrics_enabled else None,
-                metrics_authorize=(
-                    self._exposure.metrics.authorize if self._exposure.metrics is not None else None
-                ),
-            ),
-        ]
-
-        seen_plugin_ids: set[str] = set()
-        for plugin in runtime_plugins:
-            if plugin.manifest.id in seen_plugin_ids:
-                raise PluginHostError(
-                    "PLUGIN_ID_CONFLICT",
-                    f"Duplicate plugin id: {plugin.manifest.id}",
-                    resource_id=plugin.manifest.id,
-                )
-            seen_plugin_ids.add(plugin.manifest.id)
-
-        ordered_plugins = order_plugins(runtime_plugins)
-
-        plugin_host = RuntimePluginHost(
-            base_path=self._base_path,
-            title=self._title,
-            version=self._version,
+        plugin_host = self._set_up_plugins(
+            port=port, servers=self._servers, health_service=self._health_service
         )
-        try:
-            for plugin in ordered_plugins:
-                plugin_host.begin_plugin_setup(plugin.manifest.id)
-                try:
-                    plugin.setup(plugin_host)
-                finally:
-                    plugin_host.end_plugin_setup()
-                plugin_host.on_shutdown(plugin.shutdown)
-            plugin_host.freeze()
-            validation_results: list[PluginValidationResult] = []
-            for plugin in ordered_plugins:
-                validation_results.extend(plugin.validate(plugin_host))
-            plugin_host.assert_valid(validation_results)
-        except Exception:
-            plugin_host.shutdown_sync()
-            raise
 
         routes = self._collect_routes()
         routes.extend(plugin_host.build_routes())
@@ -412,6 +361,53 @@ class ModularApi:
             print(line)
         uvicorn.run(app, host=host, port=port, **SERVE_UVICORN_OPTIONS)
 
+    def export_openapi(
+        self,
+        format: Literal["json", "yaml"] = "json",
+        servers: list[dict[str, str]] | None = None,
+    ) -> str:
+        """Return the complete OpenAPI document without starting the server (issue #91).
+
+        It is the same document ``/openapi.json`` (or ``/openapi.yaml``) serves for this
+        configuration, plugin routes included, so the contract can be published as a build
+        artifact. It opens no port and does not require ``docs`` to be enabled.
+
+        Every plugin's ``setup()`` runs on a host that never listens, then the plugins are shut
+        down. ``validate()`` does not run, so no database is needed. ``servers`` overrides the
+        constructor's; when neither is set the document has no ``servers`` entry. ``"json"``
+        returns indented JSON with a trailing newline, ``"yaml"`` the served YAML; any other
+        ``format`` raises ``ValueError``.
+
+        Synchronous like ``build()``: plugin ``setup()`` and ``validate()`` are synchronous in
+        this SDK. Only an asynchronous plugin shutdown callback needs a loop, which is run
+        with ``asyncio.run``, so call this from synchronous code (a build script), not from a
+        running event loop, if a plugin has one.
+        """
+        if format not in ("json", "yaml"):
+            raise ValueError(
+                f"[modular_api] Invalid export_openapi format: {format!r}. Use 'json' or 'yaml'."
+            )
+        # A separate health service: plugin setup registers checks, and exporting must not change
+        # what the served /health evaluates.
+        health_service = HealthService(version=self._version, release_id=self._release_id)
+        plugin_host = self._set_up_plugins(
+            port=None,
+            servers=servers if servers is not None else self._servers,
+            health_service=health_service,
+            validate=False,
+        )
+        try:
+            capability = plugin_host.resolve_capability(OPENAPI_SPEC_CAPABILITY_ID)
+            if capability is None:
+                raise PluginHostError(
+                    "PLUGIN_VALIDATION_FAILED", "The OpenAPI plugin did not expose the spec."
+                )
+            if format == "json":
+                return json.dumps(capability.value.spec, indent=2) + "\n"
+            return capability.value.yaml
+        finally:
+            plugin_host.shutdown_sync()
+
     def startup_lines(self, *, port: int = 8000) -> list[str]:
         """The startup log: the effective exposure, then URLs only for registered endpoints."""
         paths = operational_route_paths(
@@ -434,6 +430,80 @@ class ModularApi:
         return lines
 
     # ── Private helpers ───────────────────────────────────────
+
+    def _set_up_plugins(
+        self,
+        *,
+        port: int | None,
+        servers: list[dict[str, str]] | None,
+        health_service: HealthService,
+        validate: bool = True,
+    ) -> RuntimePluginHost:
+        """Build every runtime plugin and run its ``setup()`` on a fresh host, then freeze it.
+
+        Shared by ``build()`` and ``export_openapi()`` so the served and the exported contract
+        cannot diverge (issue #91). ``validate()`` runs only when serving: it may need the
+        database, and registration is frozen before it, so it cannot change the contract.
+        """
+        runtime_plugins = [
+            *self._plugins,
+            *build_runtime_plugins(
+                base_path=self._base_path,
+                title=self._title,
+                version=self._version,
+                port=port,
+                health_service=health_service,
+                exposure=self._exposure,
+                graphql=self._graphql,
+                registered_paths=[route.path for route in api_registry.routes],
+                servers=servers,
+                metric_registry=self._metric_registry,
+                requests_total=self._http_requests_total,
+                requests_in_flight=self._http_requests_in_flight,
+                request_duration=self._http_request_duration,
+                metrics_path=self._metrics_path if self._metrics_enabled else None,
+                metrics_authorize=(
+                    self._exposure.metrics.authorize if self._exposure.metrics is not None else None
+                ),
+            ),
+        ]
+
+        seen_plugin_ids: set[str] = set()
+        for plugin in runtime_plugins:
+            if plugin.manifest.id in seen_plugin_ids:
+                raise PluginHostError(
+                    "PLUGIN_ID_CONFLICT",
+                    f"Duplicate plugin id: {plugin.manifest.id}",
+                    resource_id=plugin.manifest.id,
+                )
+            seen_plugin_ids.add(plugin.manifest.id)
+
+        ordered_plugins = order_plugins(runtime_plugins)
+
+        plugin_host = RuntimePluginHost(
+            base_path=self._base_path,
+            title=self._title,
+            version=self._version,
+        )
+        try:
+            for plugin in ordered_plugins:
+                plugin_host.begin_plugin_setup(plugin.manifest.id)
+                try:
+                    plugin.setup(plugin_host)
+                finally:
+                    plugin_host.end_plugin_setup()
+                plugin_host.on_shutdown(plugin.shutdown)
+            plugin_host.freeze()
+            if validate:
+                validation_results: list[PluginValidationResult] = []
+                for plugin in ordered_plugins:
+                    validation_results.extend(plugin.validate(plugin_host))
+                plugin_host.assert_valid(validation_results)
+        except Exception:
+            plugin_host.shutdown_sync()
+            raise
+
+        return plugin_host
 
     def _collect_routes(self) -> list[Route | Mount]:
         """Collect all module routes."""
