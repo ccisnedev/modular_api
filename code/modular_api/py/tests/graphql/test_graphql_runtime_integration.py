@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from starlette.testclient import TestClient
 
-from modular_api import Capability, ModularApi, Plugin, PluginHost, PluginHostError, PluginManifest
+from modular_api import Capability, HealthOptions, ModularApi, Plugin, PluginHost, PluginHostError, PluginManifest
 from modular_api.core.registry import api_registry
 from modular_api.graphql import (
     GraphqlCatalog,
@@ -42,6 +42,7 @@ def test_health_reports_graphql_disabled_and_endpoint_is_absent_by_default() -> 
         base_path="/api",
         title="GraphQL Test API",
         version="1.0.0",
+        health=HealthOptions(details="always"),
     )
 
     with TestClient(api.build()) as client:
@@ -74,6 +75,7 @@ def test_graphql_endpoint_mounts_under_base_path_and_health_reports_ready_when_s
         base_path="/api",
         title="GraphQL Test API",
         version="1.0.0",
+        health=HealthOptions(details="always"),
         graphql=GraphqlOptions(
             catalog_factory=_catalog_fixture_async,
             execution_capability_id="modular_api.sql.read_executor",

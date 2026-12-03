@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HealthCheck, HealthCheckResult, ModularApi, type ModularApiOptions } from '../../src';
-import { DOCS_DEFAULT_WARNING, HEALTH_DETAILS_DEFAULT_WARNING } from '../../src/core/operational_exposure';
 
 /** Sends the path byte for byte: no client-side normalization of `//`, case or percent-encoding. */
 function rawRequest(server: http.Server, method: string, path: string): Promise<{ status: number; body: string }> {
@@ -191,23 +190,32 @@ describe('health.details', SLOW, () => {
   });
 });
 
-describe('defaults before 0.9.0', SLOW, () => {
-  it('keep docs public and health details, and warn about each unset option', async () => {
-    const { warn } = quiet();
+describe('defaults since 0.9.0', SLOW, () => {
+  it('expose nothing: no docs, /health with status only, no metrics, and no warning', async () => {
+    const { warn, log } = quiet();
     await withServer({}, async (server) => {
+      for (const path of ['/api/docs', '/api/openapi.json', '/api/openapi.yaml', '/api/metrics']) {
+        const res = await rawRequest(server, 'GET', path);
+        expect({ path, status: res.status }).toEqual({ path, status: 404 });
+        expect(isDocumentation(res.body)).toBe(false);
+      }
+      const health = await rawRequest(server, 'GET', '/api/health');
+      expect(health.status).toBe(200);
+      expect(JSON.parse(health.body)).toEqual({ status: 'pass' });
+    });
+    const warned = warn.mock.calls.map((call: unknown[]) => call.join(' ')).join('\n');
+    expect(warned).not.toContain('issue #90');
+    const output = log.mock.calls.map((call: unknown[]) => call.join(' ')).join('\n');
+    expect(output).toContain('Operational endpoints: docs=off health.details=never metrics=off');
+  });
+
+  it('restore the previous behavior with two explicit options', async () => {
+    quiet();
+    await withServer({ docs: { access: 'public' }, health: { details: 'always' } }, async (server) => {
       expect((await rawRequest(server, 'GET', '/api/docs')).status).toBe(200);
       expect((await rawRequest(server, 'GET', '/api/openapi.json')).status).toBe(200);
       expect(JSON.parse((await rawRequest(server, 'GET', '/api/health')).body).version).toBe('1.2.3');
     });
-    expect(warn).toHaveBeenCalledWith(DOCS_DEFAULT_WARNING);
-    expect(warn).toHaveBeenCalledWith(HEALTH_DETAILS_DEFAULT_WARNING);
-  });
-
-  it('do not warn when both options are set', async () => {
-    const { warn } = quiet();
-    await withServer({ docs: false, health: { details: 'never' } }, async () => {});
-    expect(warn).not.toHaveBeenCalledWith(DOCS_DEFAULT_WARNING);
-    expect(warn).not.toHaveBeenCalledWith(HEALTH_DETAILS_DEFAULT_WARNING);
   });
 });
 

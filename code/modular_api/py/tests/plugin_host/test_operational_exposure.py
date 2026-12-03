@@ -8,7 +8,7 @@ import json
 import threading
 import time
 import warnings
-from collections.abc import Generator, Iterator
+from collections.abc import Generator
 from typing import Any
 
 import pytest
@@ -16,8 +16,6 @@ import uvicorn
 from starlette.testclient import TestClient
 
 from modular_api import (
-    DOCS_DEFAULT_WARNING,
-    HEALTH_DETAILS_DEFAULT_WARNING,
     Capability,
     DocsExposure,
     HealthCheck,
@@ -121,14 +119,6 @@ DOC_PATH_VARIANTS = [
 ]
 
 
-@pytest.fixture(autouse=True)
-def _quiet() -> Iterator[None]:
-    # Unset options warn by design; the tests that look at warnings capture them themselves.
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", FutureWarning)
-        yield
-
-
 def test_docs_false_never_serves_documentation_on_any_path_variant() -> None:
     api = make_api(docs=False, health=HealthOptions(details="never"))
     with raw_server(api) as port:
@@ -220,39 +210,35 @@ def test_health_details_always_returns_the_full_document() -> None:
         assert "ECONNREFUSED" in json.dumps(body["checks"])
 
 
-def test_unset_options_keep_today_behavior_and_warn_about_each() -> None:
+def test_unset_options_expose_nothing_operational() -> None:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         api = make_api()
         with TestClient(api.build()) as client:
-            assert client.get("/api/docs").status_code == 200
-            assert client.get("/api/openapi.json").status_code == 200
-            assert client.get("/api/health").json()["version"] == "1.2.3"
-    messages = [str(w.message) for w in caught]
-    assert DOCS_DEFAULT_WARNING in messages
-    assert HEALTH_DETAILS_DEFAULT_WARNING in messages
+            for path in ("/api/docs", "/api/openapi.json", "/api/openapi.yaml", "/api/metrics"):
+                res = client.get(path)
+                assert (path, res.status_code) == (path, 404)
+                assert not is_documentation(res.text), path
+            health = client.get("/api/health")
+            assert health.status_code == 200
+            assert health.json() == {"status": "pass"}
+            assert health.text.replace(" ", "") == '{"status":"pass"}'
+    assert not [w for w in caught if "#90" in str(w.message)]
 
 
-def test_no_warning_when_both_options_are_set() -> None:
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        make_api(docs=False, health=HealthOptions(details="never")).build()
-    messages = [str(w.message) for w in caught]
-    assert DOCS_DEFAULT_WARNING not in messages
-    assert HEALTH_DETAILS_DEFAULT_WARNING not in messages
+def test_unset_options_startup_line_reports_the_defaults() -> None:
+    output = "\n".join(make_api().startup_lines(port=8080))
+    assert "docs=off health.details=never metrics=off" in output
+    assert "/api/docs" not in output
 
 
-def test_warning_texts_use_python_names() -> None:
-    # Same text as TypeScript and Dart, with the option written the way Python spells it.
-    assert DOCS_DEFAULT_WARNING == (
-        "[modular_api] `docs` is not set, so /docs, /openapi.json and /openapi.yaml are public. "
-        "From 0.9.0 the default is `docs=False`. Set `docs` explicitly to keep the current behavior (issue #90)."
-    )
-    assert HEALTH_DETAILS_DEFAULT_WARNING == (
-        "[modular_api] `health.details` is not set, so /health returns the version, the release id and every check "
-        "with its output. From 0.9.0 the default is 'never'. Set `health.details` explicitly to keep the current "
-        "behavior (issue #90)."
-    )
+def test_explicit_options_restore_the_0_8_behavior() -> None:
+    api = make_api(docs=DocsExposure(), health=HealthOptions(details="always"))
+    with TestClient(api.build()) as client:
+        assert client.get("/api/docs").status_code == 200
+        assert client.get("/api/openapi.json").status_code == 200
+        assert client.get("/api/openapi.yaml").status_code == 200
+        assert client.get("/api/health").json()["version"] == "1.2.3"
 
 
 def test_startup_log_reports_the_exposure_and_omits_unregistered_urls() -> None:

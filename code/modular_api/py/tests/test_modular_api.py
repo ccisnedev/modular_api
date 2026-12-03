@@ -11,6 +11,7 @@ from starlette.testclient import TestClient
 from modular_api.core.health.health_check import HealthCheck, HealthCheckResult, HealthStatus
 from modular_api.core.metrics.metric_registry import MetricsRegistrar
 from modular_api.core.modular_api import ModularApi
+from modular_api.core.operational_exposure import DocsExposure, HealthOptions
 from modular_api.core.registry import api_registry
 from modular_api.core.usecase import Input, Output, UseCase
 
@@ -77,6 +78,9 @@ def _make_api(**overrides: Any) -> ModularApi:
         "base_path": "/api",
         "title": "Test API",
         "version": "1.0.0",
+        # Operational endpoints are off by default; these tests exercise them, so they opt in.
+        "docs": DocsExposure(),
+        "health": HealthOptions(details="always"),
     }
     defaults.update(overrides)
     return ModularApi(**defaults)

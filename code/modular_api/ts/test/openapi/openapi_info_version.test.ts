@@ -11,7 +11,13 @@ import { ModularApi } from '../../src';
  */
 describe('OpenAPI info.version', () => {
   it.each(['2.0.0', '9.9.9'])('openapi.json and openapi.yaml carry %s', async (version) => {
-    const api = new ModularApi({ basePath: '/api', title: 'Versioned', version });
+    const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
+      basePath: '/api',
+      title: 'Versioned',
+      version,
+    });
     const server = await api.serve({ port: 0 });
     try {
       const json = await request(server).get('/api/openapi.json');

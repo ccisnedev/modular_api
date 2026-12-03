@@ -6,6 +6,8 @@ import { ModularApi } from '../../src';
 describe('Official plugins under shared basePath', () => {
   it('serves operational endpoints under /api only', async () => {
     const api = new ModularApi({
+      docs: { access: 'public' },
+      health: { details: 'always' },
       basePath: '/api',
       title: 'Plugin Ops',
       version: '1.0.0',

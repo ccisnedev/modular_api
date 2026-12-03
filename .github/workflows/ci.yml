@@ -15,7 +15,7 @@
 # `modular_api_sqlserver` (Dart), and it is the one exception: a committed `pubspec_overrides.yaml`
 # makes its analysis and tests run against the core in this working tree, so a pull request that
 # breaks the core turns them red. The trade-off is that no CI run tests the plugin against the
-# *published* core. The range it declares (`modular_api >=0.7.0 <0.9.0`) is guarded only by
+# *published* core. The range it declares (`modular_api >=0.7.0 <0.10.0`) is guarded only by
 # `code/tests/sibling_constraints.py`, which checks that it admits the core's released version; it
 # does not run the tests against any version in the range.
 
