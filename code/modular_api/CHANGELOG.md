@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.4](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.3...modular_api-v0.9.4) (2026-12-04)
+
+
+### Bug Fixes
+
+* **dart:** let HijackException pass through the error pipeline (WebSocket upgrades) ([#122](https://github.com/ccisnedev/modular_api/issues/122)) ([728b25f](https://github.com/ccisnedev/modular_api/commit/728b25f689e4e2f9327c33c81d5c80e92de84389))
+* **dart:** let HijackException pass through the error, logging, metrics and tracing middlewares ([728b25f](https://github.com/ccisnedev/modular_api/commit/728b25f689e4e2f9327c33c81d5c80e92de84389))
+
 ## [0.9.3](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.2...modular_api-v0.9.3) (2026-12-03)
 
 
