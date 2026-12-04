@@ -131,6 +131,19 @@ Middleware loggingMiddleware({
 
         // 7. Attach X-Request-ID to response
         return response.change(headers: {'X-Request-ID': traceId});
+      } on HijackException {
+        stopwatch.stop();
+
+        // The connection was taken over (WebSocket upgrade): control flow, not an error. The
+        // exception goes on to the Shelf adapter; the response is 101 by convention.
+        logger.logResponse(
+          method: method,
+          route: route,
+          statusCode: 101,
+          durationMs: stopwatch.elapsedMicroseconds / 1000.0,
+        );
+
+        rethrow;
       } catch (e) {
         stopwatch.stop();
 

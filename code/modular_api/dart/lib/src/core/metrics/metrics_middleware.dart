@@ -60,6 +60,22 @@ Middleware metricsMiddleware({
         requestDuration.labels(labels).observe(durationSecs);
 
         return response;
+      } on HijackException {
+        stopwatch.stop();
+
+        // Control flow (WebSocket upgrade), not a failure: count it as 101, not 500.
+        final labels = {
+          'method': method,
+          'route': route,
+          'status_code': '101',
+        };
+
+        requestsTotal.labels(labels).inc();
+        requestDuration
+            .labels(labels)
+            .observe(stopwatch.elapsedMicroseconds / 1000000);
+
+        rethrow;
       } catch (e) {
         stopwatch.stop();
 
