@@ -77,6 +77,10 @@ Middleware tracingMiddleware({
           final response = await innerHandler(enriched);
           completeServerSpan(span, statusCode: response.statusCode);
           return response;
+        } on HijackException {
+          // Control flow (WebSocket upgrade), not a failure: the span ends without an error.
+          completeServerSpan(span, statusCode: 101);
+          rethrow;
         } catch (error, stackTrace) {
           completeServerSpan(span, error: error, stackTrace: stackTrace);
           rethrow;

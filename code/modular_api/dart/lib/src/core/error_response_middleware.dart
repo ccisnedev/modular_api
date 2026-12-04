@@ -12,6 +12,11 @@ Middleware errorResponseMiddleware() {
     return (Request request) async {
       try {
         return await innerHandler(request);
+      } on HijackException {
+        // Control flow, not a failure: the handler took over the connection (a WebSocket
+        // upgrade, for instance). Only the Shelf adapter may handle it; answering here would
+        // send a response for a hijacked request.
+        rethrow;
       } catch (error) {
         final logger = request.context[loggerContextKey] as ModularLogger?;
         logger?.error(
