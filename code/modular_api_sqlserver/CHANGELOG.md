@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.7](https://github.com/ccisnedev/modular_api/compare/modular_api_sqlserver-v0.7.6...modular_api_sqlserver-v0.7.7) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** modular_api_sqlserver accepts modular_api 0.10 ([#127](https://github.com/ccisnedev/modular_api/issues/127)) ([d194a96](https://github.com/ccisnedev/modular_api/commit/d194a96ecccbc91fb334bb26419ef43637b9f976))
+
 ## [0.7.6](https://github.com/ccisnedev/modular_api/compare/modular_api_sqlserver-v0.7.5...modular_api_sqlserver-v0.7.6) (2026-12-03)
 
 
