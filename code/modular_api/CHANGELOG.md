@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.4...modular_api-v0.10.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ts:** applications that mount their own Express middleware on the ModularApi app now run on Express 5 semantics (path-to-regexp 8, req.query getter, req.body undefined when no parser ran).
+
+### Features
+
+* **ts:** depend on Express 5 ([#125](https://github.com/ccisnedev/modular_api/issues/125)) ([9473e6a](https://github.com/ccisnedev/modular_api/commit/9473e6aa326665baae1b9fdf218d2cf1f2e33c2d))
+
 ## [0.9.4](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.3...modular_api-v0.9.4) (2026-12-04)
 
 
