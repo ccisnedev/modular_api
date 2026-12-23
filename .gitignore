@@ -14,3 +14,6 @@ pubspec_overrides.yaml
 # against its consumer.
 /pubspec.lock
 .dart_tool/
+
+# The npm workspace (root package.json): installed dependencies.
+node_modules/

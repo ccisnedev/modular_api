@@ -16,8 +16,10 @@
 # modular_api_graphql_client. The trade-off is that no CI run tests a plugin against the *published*
 # sibling. The ranges they declare are guarded only by `code/tests/sibling_constraints.py`, which
 # checks that a range admits the sibling's released version; it does not run the tests against any
-# version in the range. TypeScript still resolves `@macss/modular-api-rest-client` from npm, so the
-# TypeScript graphql client is tested against the published rest client, not the one in this tree.
+# version in the range. The TypeScript packages do the same through one npm workspace (the root
+# package.json and its package-lock.json): the graphql client resolves `@macss/modular-api-rest-client`
+# from code/modular_api_rest_client/ts, not from npm. npm does not fail when a range excludes the
+# sibling, it silently installs the published one, so the job checks that the sibling is a link.
 
 name: CI
 
@@ -83,26 +85,40 @@ jobs:
           - modular_api_graphql_client
           - modular_api_postgres
           - modular_api_sqlserver
-    defaults:
-      run:
-        working-directory: code/${{ matrix.package }}/ts
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      # The same Node as the publish job.
+      - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
 
       # `npm ci`, not `npm install`: it installs exactly the lockfile and fails when the lockfile and
       # package.json disagree. That disagreement is a real defect this repository has already had — the
       # graphql client's committed lockfile pinned rest-client 0.4.7 against a declared ^0.6.0, and the
-      # publish job's `npm install` resolved past it in silence for two minor versions.
+      # publish job's `npm install` resolved past it in silence for two minor versions. It runs at the
+      # root, where the workspace lockfile is, and installs every member. The root .npmrc sets
+      # ignore-scripts, so no dependency runs an install script.
       - name: Install from the lockfile
         run: npm ci
+
+      - name: In-repo siblings resolve from the tree
+        run: |
+          for link in node_modules/@macss/*; do
+            [ -L "$link" ] || { echo "$link is not a workspace link: npm installed the published package" >&2; exit 1; }
+          done
+
+      # A sibling is imported through its `main`, which is the compiled dist/, so every member is built
+      # before any is tested. npm runs them in the order of `workspaces` in the root package.json.
+      - name: Build the workspace
+        run: npm run build --workspaces
 
       # `npm test` already chains `tsc --noEmit` before vitest in all five packages, so the type check
       # is inside this step. vitest does not type-check, which is how 30 uncompilable tests accumulated.
       - name: Typecheck and test
+        working-directory: code/${{ matrix.package }}/ts
         run: npm test
 
   python:

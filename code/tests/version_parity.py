@@ -1,8 +1,8 @@
 """Gate 1 of ADR-0006: the three manifests of a project carry one version.
 
 For each project in `.release-please-manifest.json`, the Dart, TypeScript and Python manifests (and
-the root entries of the npm lockfile) must agree with each other and with the release-please
-manifest. release-please writes all of them in one commit, so on its own pull requests this holds by
+the project's entry in the npm workspace lockfile, the root package-lock.json) must agree with each
+other and with the release-please manifest. release-please writes all of them in one commit, so on its own pull requests this holds by
 construction; the gate is there for the hand edit that does not.
 
 Usage, from the repository root:
@@ -34,13 +34,15 @@ def sdk_versions(project: Path) -> dict[str, str | None]:
     pubspec = (project / "dart" / "pubspec.yaml").read_text(encoding="utf-8")
     match = PUBSPEC_VERSION.search(pubspec)
     package = json.loads((project / "ts" / "package.json").read_text(encoding="utf-8"))
-    lock = json.loads((project / "ts" / "package-lock.json").read_text(encoding="utf-8"))
+    # The TypeScript packages form one npm workspace, so the lockfile is the root one and each package
+    # is the entry keyed by its folder.
+    member = (project / "ts").relative_to(ROOT).as_posix()
+    lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
     pyproject = tomllib.loads((project / "py" / "pyproject.toml").read_text(encoding="utf-8"))
     return {
         "dart/pubspec.yaml": match.group(1) if match else None,
         "ts/package.json": package.get("version"),
-        "ts/package-lock.json ($.version)": lock.get("version"),
-        "ts/package-lock.json ($.packages[''].version)": lock.get("packages", {}).get("", {}).get("version"),
+        f"package-lock.json ($.packages['{member}'].version)": lock.get("packages", {}).get(member, {}).get("version"),
         "py/pyproject.toml": pyproject.get("project", {}).get("version"),
     }
 

@@ -23,13 +23,8 @@
         },
         {
           "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.version"
-        },
-        {
-          "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.packages[''].version"
+          "path": "/package-lock.json",
+          "jsonpath": "$.packages['code/modular_api/ts'].version"
         },
         {
           "type": "toml",
@@ -54,13 +49,8 @@
         },
         {
           "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.version"
-        },
-        {
-          "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.packages[''].version"
+          "path": "/package-lock.json",
+          "jsonpath": "$.packages['code/modular_api_rest_client/ts'].version"
         },
         {
           "type": "toml",
@@ -85,13 +75,8 @@
         },
         {
           "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.version"
-        },
-        {
-          "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.packages[''].version"
+          "path": "/package-lock.json",
+          "jsonpath": "$.packages['code/modular_api_graphql_client/ts'].version"
         },
         {
           "type": "toml",
@@ -116,13 +101,8 @@
         },
         {
           "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.version"
-        },
-        {
-          "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.packages[''].version"
+          "path": "/package-lock.json",
+          "jsonpath": "$.packages['code/modular_api_sqlserver/ts'].version"
         },
         {
           "type": "toml",
@@ -147,13 +127,8 @@
         },
         {
           "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.version"
-        },
-        {
-          "type": "json",
-          "path": "ts/package-lock.json",
-          "jsonpath": "$.packages[''].version"
+          "path": "/package-lock.json",
+          "jsonpath": "$.packages['code/modular_api_postgres/ts'].version"
         },
         {
           "type": "toml",

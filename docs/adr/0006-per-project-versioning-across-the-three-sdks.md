@@ -5,8 +5,9 @@ Date: 2026-08-02 — **revised 2026-11-11**, **accepted 2026-11-26**
 ## Status
 
 Accepted (2026-11-26) — **amended 2026-11-27**: the second paragraph of §6 and the consequence that
-a breaking change takes two Release PRs are superseded by the Amendment at the end. Everything else
-stands. Supersedes [ADR-0002](0002-synchronized-versioning-across-sdks.md).
+a breaking change takes two Release PRs are superseded by the Amendment at the end. **Amended
+2026-12-23**: the `ts/package-lock.json` rows of §3 are superseded by the second Amendment. Everything
+else stands. Supersedes [ADR-0002](0002-synchronized-versioning-across-sdks.md).
 
 The condition for acceptance was that the repository layout, the release-please configuration and the
 publish workflow described below exist, and that each per-project publish has been proven once (issue
@@ -325,3 +326,26 @@ order (§5.3) publishes the core first. Every combination tested in CI still exi
 of released projects, every in-repo dependent of a released project, whether or not the dependent is
 released. A Release PR whose version a dependent excludes fails `versions · sibling constraints`, and the
 message names the dependent, its constraint and the new version.
+
+## Amendment — 2026-12-23: one npm lockfile for the workspace
+
+The five TypeScript packages form one npm workspace: the root `package.json` lists them and the root
+`package-lock.json` is the only lockfile. Each project's `ts/package-lock.json` is gone. In-repo
+siblings now resolve from the tree, so a change to the rest client is tested against the graphql
+client in the same pull request, as the Dart packages already were through the pub workspace.
+
+What changes in §3: the two `ts/package-lock.json` entries of each project become one entry on the
+root lockfile, keyed by the project's folder:
+
+```json
+{"type": "json", "path": "/package-lock.json", "jsonpath": "$.packages['code/<project>/ts'].version"}
+```
+
+The leading `/` makes the path relative to the repository root. When one Release PR bumps several
+projects, release-please merges their updates to the same file. Verified with release-please 17.9.0's
+`GenericJson` and `CompositeUpdater` on the real lockfile: bumping two projects changes exactly their
+two `version` lines. `code/tests/version_parity.py` reads the same entry.
+
+Gate 5 is unchanged in substance: `npm ci` still installs exactly the lockfile, now at the root, and
+the root `.npmrc` adds `ignore-scripts=true`, so no dependency runs an install script.
+

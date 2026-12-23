@@ -73,26 +73,32 @@ jobs:
           actual=$(node -p "require('./package.json').version")
           [ "$actual" = "$VERSION" ] || { echo "package.json is $actual, release is $VERSION" >&2; exit 1; }
 
+      # Node 24 bundles npm 11, which trusted publishing (OIDC) needs: npm 11.5.1 or later.
       - uses: actions/setup-node@v5
         if: steps.check.outputs.skip != 'true'
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
           cache: npm
-          cache-dependency-path: code/${{ inputs.project }}/ts/package-lock.json
+          cache-dependency-path: package-lock.json
 
-      # Gate 5: `npm ci`, so the lockfile is authoritative at publish time.
+      # Gate 5: `npm ci`, so the lockfile is authoritative at publish time. It runs at the root of the
+      # npm workspace and installs every member; the root .npmrc sets ignore-scripts.
       - name: Install from the lockfile
         if: steps.check.outputs.skip != 'true'
+        working-directory: .
         run: npm ci
+
+      # Every member, not only this one: a sibling is imported through its compiled dist/. This is also
+      # the build that gets published, since ignore-scripts skips `prepublishOnly`.
+      - name: Build the workspace
+        if: steps.check.outputs.skip != 'true'
+        working-directory: .
+        run: npm run build --workspaces
 
       - name: Typecheck and test
         if: steps.check.outputs.skip != 'true'
         run: npm test
-
-      - name: Build
-        if: steps.check.outputs.skip != 'true'
-        run: npm run build
 
       - name: Copy the project changelog into the package
         if: steps.check.outputs.skip != 'true'
