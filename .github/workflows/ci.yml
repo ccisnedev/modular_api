@@ -10,14 +10,14 @@
 # time, and a Python publish job that ran pytest without installing the package under test. Two of them
 # were found *after* publishing to three registries, where nothing can be undone.
 #
-# What this file does NOT catch, said here so nobody assumes otherwise: the other satellites resolve
-# their sibling from the registry, not from the working tree. Today the only dependency on the core is
-# `modular_api_sqlserver` (Dart), and it is the one exception: a committed `pubspec_overrides.yaml`
-# makes its analysis and tests run against the core in this working tree, so a pull request that
-# breaks the core turns them red. The trade-off is that no CI run tests the plugin against the
-# *published* core. The range it declares (`modular_api >=0.7.0 <0.10.0`) is guarded only by
-# `code/tests/sibling_constraints.py`, which checks that it admits the core's released version; it
-# does not run the tests against any version in the range.
+# How siblings resolve. The Dart packages form one pub workspace (the root pubspec.yaml), so each
+# resolves its in-repo siblings from the working tree: a pull request that breaks modular_api or
+# modular_api_rest_client turns red the Dart jobs of modular_api_sqlserver and
+# modular_api_graphql_client. The trade-off is that no CI run tests a plugin against the *published*
+# sibling. The ranges they declare are guarded only by `code/tests/sibling_constraints.py`, which
+# checks that a range admits the sibling's released version; it does not run the tests against any
+# version in the range. TypeScript still resolves `@macss/modular-api-rest-client` from npm, so the
+# TypeScript graphql client is tested against the published rest client, not the one in this tree.
 
 name: CI
 

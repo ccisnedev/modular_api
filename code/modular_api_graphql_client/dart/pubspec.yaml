@@ -7,11 +7,13 @@ homepage: https://github.com/ccisnedev/modular_api
 issue_tracker: https://github.com/ccisnedev/modular_api/issues
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ^3.6.0
+
+resolution: workspace
 
 dependencies:
   modular_api_rest_client: ^0.7.0
 
 dev_dependencies:
-  lints: ^5.0.0
+  lints: ^6.0.0
   test: ^1.28.0

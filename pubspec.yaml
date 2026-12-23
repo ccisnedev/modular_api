@@ -1,0 +1,24 @@
+# The pub workspace of the Dart packages in this repository. It is not a
+# package and is never published.
+#
+# Every Dart package resolves its in-repo siblings from their folders here,
+# not from pub.dev, so a pull request that changes one package runs the tests
+# of its dependents against that change (today: modular_api_graphql_client on
+# modular_api_rest_client, and modular_api_sqlserver on modular_api). A
+# dependent whose constraint excludes the sibling's version in this repository
+# fails `dart pub get`.
+#
+# One `pubspec.lock` resolves the whole workspace, so the packages share one
+# version of every third-party dependency.
+name: modular_api_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+
+workspace:
+  - code/modular_api/dart
+  - code/modular_api_rest_client/dart
+  - code/modular_api_graphql_client/dart
+  - code/modular_api_postgres/dart
+  - code/modular_api_sqlserver/dart
