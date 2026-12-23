@@ -1,0 +1,12 @@
+{
+  "name": "modular_api_workspace",
+  "private": true,
+  "description": "The npm workspace of the TypeScript packages. Not published; each member publishes on its own.",
+  "workspaces": [
+    "code/modular_api/ts",
+    "code/modular_api_rest_client/ts",
+    "code/modular_api_graphql_client/ts",
+    "code/modular_api_postgres/ts",
+    "code/modular_api_sqlserver/ts"
+  ]
+}
