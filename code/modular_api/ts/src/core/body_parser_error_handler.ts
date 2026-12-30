@@ -10,6 +10,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { LOGGER_LOCALS_KEY } from './logger/logging_middleware';
 import type { ModularLogger } from './logger/logger';
+import { errorTypeOf } from './error_type';
 
 /**
  * Express error-handling middleware for body-parser SyntaxErrors.
@@ -30,11 +31,11 @@ export function bodyParserErrorHandler(
 ): void {
   if (err instanceof SyntaxError && err.type === 'entity.parse.failed') {
     // Only the class of the error: V8 quotes a fragment of the body in the message, and a body
-    // can carry a credential.
+    // can carry a credential. The class is a constant, not `err.name`, which is writable.
     const logger = res.locals[LOGGER_LOCALS_KEY] as ModularLogger | undefined;
     logger?.warning('Invalid JSON in request body', {
       status: 400,
-      error_type: err.name,
+      error_type: errorTypeOf(err),
     });
     res.status(400).json({ error: 'Invalid JSON in request body' });
     return;

@@ -11,6 +11,41 @@ import 'package:modular_api/src/core/usecase/usecase_http_handler.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
+/// An exception class the handler does not recognize.
+class CountCrash implements Exception {
+  final String value;
+  CountCrash(this.value);
+  @override
+  String toString() => 'CountCrash: cannot count $value';
+}
+
+/// Commands a test puts in `count` to make fromJson throw, each quoting the value it got the
+/// way real mapping code does. The TypeScript and Python suites have the same commands.
+void _rejectByCommand(String raw) {
+  final colon = raw.indexOf(':');
+  if (colon < 0) return;
+  final value = raw.substring(colon + 1);
+  switch (raw.substring(0, colon)) {
+    case 'reject':
+      throw UseCaseException(
+          statusCode: 400,
+          message: 'Rejected count $value',
+          errorCode: 'REJECTED',
+          details: {'count': value});
+    case 'unavailable':
+      throw UseCaseException(
+          statusCode: 503,
+          message: 'No counter for $value',
+          errorCode: 'UNAVAILABLE');
+    case 'crash':
+      throw CountCrash(value);
+    case 'range':
+      throw RangeError('Count out of range: $value');
+    case 'arg':
+      throw ArgumentError.value(value, 'count', 'rejected');
+  }
+}
+
 class CountInput extends Input {
   final int count;
   CountInput(this.count);
@@ -24,6 +59,7 @@ class CountInput extends Input {
           statusCode: 422, message: 'No boom', errorCode: 'BOOM');
     }
     if (raw.isEmpty) throw ArgumentError.value(raw, 'count', 'empty');
+    _rejectByCommand(raw);
     return CountInput(int.parse(raw)); // FormatException when not an integer
   }
 
@@ -109,8 +145,10 @@ Request _post(String body, [ModularLogger? logger]) => Request(
       context: {if (logger != null) loggerContextKey: logger},
     );
 
-Future<(int, Object?)> _send(String body, [ModularLogger? logger]) async {
-  final handler = useCaseHttpHandler(CountUseCase.fromJson);
+Future<(int, Object?)> _send(String body,
+    [ModularLogger? logger, int? jsonBodyLimit]) async {
+  final handler =
+      useCaseHttpHandler(CountUseCase.fromJson, jsonBodyLimit: jsonBodyLimit);
   final res = await handler(_post(body, logger));
   return (res.statusCode, jsonDecode(await res.readAsString()));
 }
@@ -172,56 +210,145 @@ void main() {
     // A truncated quote still leaks, so the check looks for a prefix of the marker.
     const markPrefix = 'LEAKMARK';
 
-    final cases = [
-      (
-        name: 'invalid JSON',
-        body: '{"refreshToken": $mark}',
-        message: 'Invalid JSON in request body',
-        fields: {'status': 400, 'error_type': 'FormatException'},
-      ),
-      (
-        name: 'not an object',
-        body: '["$mark"]',
-        message: 'Request body must be a JSON object',
-        fields: {'status': 400},
-      ),
-      (
-        name: 'wrong shape for fromJson',
-        body: '{"count": "$mark"}',
-        message: 'Invalid request body',
-        fields: {'status': 400, 'error_type': 'FormatException'},
-      ),
-    ];
+    // The response is unchanged; the one log record is exactly `record`; no part of the marker
+    // is logged.
+    Future<void> expectNoLeak(_LeakCase c) async {
+      final logger = _SpyLogger();
+      final (status, json) = await _send(c.body, logger, c.limit);
 
-    for (final c in cases) {
-      test(c.name, () async {
-        final logger = _SpyLogger();
-        final (status, json) = await _send(c.body, logger);
-
-        expect(status, 400);
-        expect(json, {'error': c.message});
-        expect(logger.calls, hasLength(1));
-        expect(logger.calls.single.level, 'warning');
-        expect(logger.calls.single.msg, c.message);
-        expect(logger.calls.single.fields, c.fields);
-        final logged = [
-          for (final call in logger.calls) '${call.msg} ${call.fields}'
-        ].join('\n');
-        expect(logged, isNot(contains(markPrefix)));
-      });
+      expect(status, c.status);
+      expect(json, c.response);
+      expect([
+        for (final call in logger.calls)
+          {'level': call.level, 'msg': call.msg, 'fields': call.fields}
+      ], [
+        c.record
+      ]);
+      expect(jsonEncode([for (final call in logger.calls) call.fields]),
+          isNot(contains(markPrefix)));
+      expect(logger.calls.map((call) => call.msg).join('\n'),
+          isNot(contains(markPrefix)));
     }
 
-    // The public class, not the VM's private implementation class (`_TypeError`).
-    final types = {
-      'TypeError': <String, dynamic>{'count': 5},
-      'ArgumentError': {'count': ''},
-    };
-    types.forEach((type, payload) {
-      test('error_type names the class: $type', () async {
-        final logger = _SpyLogger();
-        await _send(jsonEncode(payload), logger);
-        expect(logger.calls.single.fields, {'status': 400, 'error_type': type});
-      });
-    });
+    Map<String, Object?> warning(String msg, Map<String, Object?> fields) =>
+        {'level': 'warning', 'msg': msg, 'fields': fields};
+    Map<String, Object?> error(String msg, Map<String, Object?> fields) =>
+        {'level': 'error', 'msg': msg, 'fields': fields};
+
+    final cases = [
+      _LeakCase(
+        name: 'invalid JSON',
+        body: '{"refreshToken": $mark}',
+        status: 400,
+        response: {'error': 'Invalid JSON in request body'},
+        record: warning('Invalid JSON in request body',
+            {'status': 400, 'error_type': 'FormatException'}),
+      ),
+      _LeakCase(
+        name: 'invalid JSON under a body limit',
+        body: '{"refreshToken": $mark}',
+        limit: 1024,
+        status: 400,
+        response: {'error': 'Invalid JSON in request body'},
+        record: warning('Invalid JSON in request body',
+            {'status': 400, 'error_type': 'FormatException'}),
+      ),
+      _LeakCase(
+        name: 'not an object',
+        body: '["$mark"]',
+        status: 400,
+        response: {'error': 'Request body must be a JSON object'},
+        record: warning('Request body must be a JSON object', {'status': 400}),
+      ),
+      _LeakCase(
+        name: 'wrong shape for fromJson',
+        body: '{"count": "$mark"}',
+        status: 400,
+        response: {'error': 'Invalid request body'},
+        record: warning('Invalid request body',
+            {'status': 400, 'error_type': 'FormatException'}),
+      ),
+      _LeakCase(
+        name: 'UseCaseException 4xx from fromJson',
+        body: '{"count": "reject:$mark"}',
+        status: 400,
+        response: {
+          'error': 'REJECTED',
+          'message': 'Rejected count $mark',
+          'details': {'count': mark},
+        },
+        record: warning('UseCaseException',
+            {'status': 400, 'error_type': 'UseCaseException'}),
+      ),
+      _LeakCase(
+        name: 'UseCaseException 5xx from fromJson',
+        body: '{"count": "unavailable:$mark"}',
+        status: 503,
+        response: {'error': 'UNAVAILABLE', 'message': 'No counter for $mark'},
+        record: error('UseCaseException',
+            {'status': 503, 'error_type': 'UseCaseException'}),
+      ),
+      _LeakCase(
+        name: 'unexpected exception from fromJson',
+        body: '{"count": "crash:$mark"}',
+        status: 500,
+        response: {'error': 'Internal server error'},
+        record: error('Unexpected error in use case handler',
+            {'status': 500, 'error_type': 'CountCrash'}),
+      ),
+    ];
+    for (final c in cases) {
+      test(c.name, () => expectNoLeak(c));
+    }
+
+    // error_type is a constant for each class the handler recognizes: the runtime type of a
+    // failed cast is the VM's private `_TypeError`.
+    final classes = [
+      _LeakCase(
+        name: 'TypeError',
+        body: '{"count": 5, "token": "$mark"}',
+        status: 400,
+        response: {'error': 'Invalid request body'},
+        record: warning(
+            'Invalid request body', {'status': 400, 'error_type': 'TypeError'}),
+      ),
+      _LeakCase(
+        name: 'RangeError',
+        body: '{"count": "range:$mark"}',
+        status: 400,
+        response: {'error': 'Invalid request body'},
+        record: warning('Invalid request body',
+            {'status': 400, 'error_type': 'RangeError'}),
+      ),
+      _LeakCase(
+        name: 'ArgumentError',
+        body: '{"count": "arg:$mark"}',
+        status: 400,
+        response: {'error': 'Invalid request body'},
+        record: warning('Invalid request body',
+            {'status': 400, 'error_type': 'ArgumentError'}),
+      ),
+    ];
+    for (final c in classes) {
+      test('error_type names the recognized class: ${c.name}',
+          () => expectNoLeak(c));
+    }
+  });
+}
+
+class _LeakCase {
+  final String name;
+  final String body;
+  final int? limit;
+  final int status;
+  final Map<String, Object?> response;
+  final Map<String, Object?> record;
+  const _LeakCase({
+    required this.name,
+    required this.body,
+    this.limit,
+    required this.status,
+    required this.response,
+    required this.record,
   });
 }

@@ -28,6 +28,39 @@ class CountOutput extends Output {
   }
 }
 
+/**
+ * Commands a test puts in `count` to make fromJson throw, each quoting the value it got the way
+ * real mapping code does. The Dart and Python suites have the same commands.
+ */
+function rejectByCommand(raw: string): void {
+  const [command, value] = [raw.slice(0, raw.indexOf(':')), raw.slice(raw.indexOf(':') + 1)];
+  switch (command) {
+    case 'reject':
+      throw new UseCaseException({
+        statusCode: 400,
+        message: `Rejected count ${value}`,
+        errorCode: 'REJECTED',
+        details: { count: value },
+      });
+    case 'unavailable':
+      throw new UseCaseException({
+        statusCode: 503,
+        message: `No counter for ${value}`,
+        errorCode: 'UNAVAILABLE',
+      });
+    case 'crash':
+      throw new Error(`Cannot count ${value}`);
+    case 'range':
+      throw new RangeError(`Count out of range: ${value}`);
+    case 'name': {
+      // `name` is an ordinary writable property: it is not a safe source for the class.
+      const error = new TypeError('Bad count');
+      error.name = value;
+      throw error;
+    }
+  }
+}
+
 /** A hand-written fromJson that trusts the shape of the body, as fromJson code often does. */
 class CountUseCase extends UseCase<CountInput, CountOutput> {
   readonly input: CountInput;
@@ -41,6 +74,7 @@ class CountUseCase extends UseCase<CountInput, CountOutput> {
     if (raw === 'boom') {
       throw new UseCaseException({ statusCode: 422, message: 'No boom', errorCode: 'BOOM' });
     }
+    rejectByCommand(raw);
     const input = new CountInput();
     input.count = BigInt(raw).toString(); // SyntaxError when not an integer
     return new CountUseCase(input);
@@ -153,48 +187,127 @@ function spyLogger(calls: LogCall[]): ModularLogger {
   };
 }
 
-function buildSpiedApp(calls: LogCall[]) {
+function buildSpiedApp(calls: LogCall[], options: { limit?: string } = {}) {
   const app = express();
   app.use((_req, res, next) => {
     res.locals[LOGGER_LOCALS_KEY] = spyLogger(calls);
     next();
   });
-  app.use(express.json());
+  app.use(express.json(options.limit ? { limit: options.limit } : {}));
   app.use(bodyParserErrorHandler);
   app.post('/count', useCaseHandler(CountUseCase.fromJson as UseCaseFactory));
   return app;
 }
 
+type LeakCase = {
+  name: string;
+  body: string;
+  limit?: string;
+  status: number;
+  response: Record<string, unknown>;
+  record: LogCall;
+};
+
+/** The response is unchanged; the one log record is exactly `record`; no part of the marker is logged. */
+async function expectNoLeak(c: LeakCase): Promise<void> {
+  const calls: LogCall[] = [];
+  const res = await post(buildSpiedApp(calls, { limit: c.limit }), c.body);
+
+  expect(res.status).toBe(c.status);
+  expect(res.body).toEqual(c.response);
+  expect(calls).toEqual([c.record]);
+  expect(JSON.stringify(calls)).not.toContain(MARK_PREFIX);
+}
+
+const warning = (msg: string, fields: Record<string, unknown>): LogCall => ({
+  level: 'warning',
+  msg,
+  fields,
+});
+const error = (msg: string, fields: Record<string, unknown>): LogCall => ({
+  level: 'error',
+  msg,
+  fields,
+});
+
 describe('a rejected body leaves no request content in the log', () => {
-  it.each([
-    [
-      'invalid JSON',
-      `{"refreshToken": ${MARK}}`,
-      'Invalid JSON in request body',
-      { status: 400, error_type: 'SyntaxError' },
-    ],
-    ['not an object', `["${MARK}"]`, 'Request body must be a JSON object', { status: 400 }],
-    [
-      'wrong shape for fromJson',
-      `{"count": "${MARK}"}`,
-      'Invalid request body',
-      { status: 400, error_type: 'SyntaxError' },
-    ],
-  ])('%s', async (_, body, message, fields) => {
-    const calls: LogCall[] = [];
-    const res = await post(buildSpiedApp(calls), body);
+  const cases: LeakCase[] = [
+    {
+      name: 'invalid JSON',
+      body: `{"refreshToken": ${MARK}}`,
+      status: 400,
+      response: { error: 'Invalid JSON in request body' },
+      record: warning('Invalid JSON in request body', { status: 400, error_type: 'SyntaxError' }),
+    },
+    {
+      name: 'invalid JSON under a body limit',
+      body: `{"refreshToken": ${MARK}}`,
+      limit: '1kb',
+      status: 400,
+      response: { error: 'Invalid JSON in request body' },
+      record: warning('Invalid JSON in request body', { status: 400, error_type: 'SyntaxError' }),
+    },
+    {
+      name: 'not an object',
+      body: `["${MARK}"]`,
+      status: 400,
+      response: { error: 'Request body must be a JSON object' },
+      record: warning('Request body must be a JSON object', { status: 400 }),
+    },
+    {
+      name: 'wrong shape for fromJson',
+      body: `{"count": "${MARK}"}`,
+      status: 400,
+      response: { error: 'Invalid request body' },
+      record: warning('Invalid request body', { status: 400, error_type: 'SyntaxError' }),
+    },
+    {
+      name: 'UseCaseException 4xx from fromJson',
+      body: `{"count": "reject:${MARK}"}`,
+      status: 400,
+      response: { error: 'REJECTED', message: `Rejected count ${MARK}`, details: { count: MARK } },
+      record: warning('UseCaseException', { status: 400, error_type: 'UseCaseException' }),
+    },
+    {
+      name: 'UseCaseException 5xx from fromJson',
+      body: `{"count": "unavailable:${MARK}"}`,
+      status: 503,
+      response: { error: 'UNAVAILABLE', message: `No counter for ${MARK}` },
+      record: error('UseCaseException', { status: 503, error_type: 'UseCaseException' }),
+    },
+    {
+      name: 'unexpected exception from fromJson',
+      body: `{"count": "crash:${MARK}"}`,
+      status: 500,
+      response: { error: 'Internal server error' },
+      record: error('Unexpected error in use case handler', { status: 500, error_type: 'Error' }),
+    },
+  ];
+  it.each(cases)('$name', expectNoLeak);
 
-    expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: message });
-    expect(calls).toEqual([{ level: 'warning', msg: message, fields }]);
-    expect(JSON.stringify(calls)).not.toContain(MARK_PREFIX);
-  });
-
-  it.each([[{}, 'TypeError']])('error_type names the class: %j gives %s', async (payload, type) => {
-    const calls: LogCall[] = [];
-    await post(buildSpiedApp(calls), JSON.stringify(payload));
-    expect(calls).toEqual([
-      { level: 'warning', msg: 'Invalid request body', fields: { status: 400, error_type: type } },
-    ]);
-  });
+  // error_type is a constant for each class the handler recognizes, never read from the error.
+  const classes: LeakCase[] = [
+    {
+      name: 'TypeError',
+      body: `{"token": "${MARK}"}`,
+      status: 400,
+      response: { error: 'Invalid request body' },
+      record: warning('Invalid request body', { status: 400, error_type: 'TypeError' }),
+    },
+    {
+      name: 'RangeError',
+      body: `{"count": "range:${MARK}"}`,
+      status: 400,
+      response: { error: 'Invalid request body' },
+      record: warning('Invalid request body', { status: 400, error_type: 'RangeError' }),
+    },
+    {
+      name: 'TypeError whose name was overwritten',
+      body: `{"count": "name:${MARK}"}`,
+      status: 400,
+      response: { error: 'Invalid request body' },
+      record: warning('Invalid request body', { status: 400, error_type: 'TypeError' }),
+    },
+  ];
+  it.each(classes)('error_type names the recognized class: $name', expectNoLeak);
 });

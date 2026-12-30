@@ -11,6 +11,7 @@ import { UseCaseException } from './use_case_exception';
 import { InputValidationError } from './input_validation_error';
 import { LOGGER_LOCALS_KEY } from './logger/logging_middleware';
 import type { ModularLogger } from './logger/logger';
+import { errorTypeOf } from './error_type';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
 
@@ -69,16 +70,15 @@ export function useCaseHandler<I extends Input, O extends Output>(
 
       // 3. Build use case. fromJson only maps untrusted input into the use case input, so a
       //    TypeError, SyntaxError or RangeError thrown there means the body has the wrong shape:
-      //    a client error. UseCaseException and InputValidationError keep their own handling.
+      //    a client error. Whatever it throws describes the input, so it is logged by class
+      //    only. InputValidationError keeps its own handling, which logs nothing.
       let useCase: UseCase<I, O>;
       try {
         useCase = factory(data);
       } catch (err) {
-        if (err instanceof TypeError || err instanceof SyntaxError || err instanceof RangeError) {
-          badRequest(res, 'Invalid request body', err);
-          return;
-        }
-        throw err;
+        if (err instanceof InputValidationError) throw err;
+        inputMappingFailed(res, err);
+        return;
       }
 
       // 3a. Post-validate for legacy path (no inputClass)
@@ -126,16 +126,44 @@ export function useCaseHandler<I extends Input, O extends Output>(
 }
 
 /**
+ * Answers an exception thrown by the factory, with the response the outer handler would give,
+ * and logs only its status and class: `UseCaseException` at warning (4xx) or error (5xx), a
+ * shape error as a 400, and anything else as the generic 500 at error level.
+ */
+function inputMappingFailed(res: Response, err: unknown): void {
+  const logger = res.locals[LOGGER_LOCALS_KEY] as ModularLogger | undefined;
+  if (err instanceof UseCaseException) {
+    const fields = { status: err.statusCode, error_type: errorTypeOf(err) };
+    if (err.statusCode >= 500) {
+      logger?.error('UseCaseException', fields);
+    } else {
+      logger?.warning('UseCaseException', fields);
+    }
+    res.status(err.statusCode).set(JSON_HEADERS).json(err.toJson());
+    return;
+  }
+  if (err instanceof TypeError || err instanceof SyntaxError || err instanceof RangeError) {
+    badRequest(res, 'Invalid request body', err);
+    return;
+  }
+  logger?.error('Unexpected error in use case handler', {
+    status: 500,
+    error_type: errorTypeOf(err),
+  });
+  res.status(500).set(JSON_HEADERS).json({ error: 'Internal server error' });
+}
+
+/**
  * A 400 for a body that cannot become the use case input.
  *
  * The log gets the class of the cause, never its message: the message describes the input and
  * often quotes it (`BigInt('x')` prints the value), and a body can carry a credential.
  */
-function badRequest(res: Response, message: string, cause?: Error): void {
+function badRequest(res: Response, message: string, cause?: unknown): void {
   const logger = res.locals[LOGGER_LOCALS_KEY] as ModularLogger | undefined;
   logger?.warning(message, {
     status: 400,
-    ...(cause ? { error_type: cause.name } : {}),
+    ...(cause ? { error_type: errorTypeOf(cause) } : {}),
   });
   res.status(400).set(JSON_HEADERS).json({ error: message });
 }

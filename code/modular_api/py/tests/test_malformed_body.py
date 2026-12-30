@@ -27,6 +27,26 @@ class CountOutput(Output):
         return 200
 
 
+def _reject_by_command(raw: object) -> None:
+    """Commands a test puts in ``count`` to make from_json raise, each quoting the value it got
+    the way real mapping code does. The TypeScript and Dart suites have the same commands."""
+    if not isinstance(raw, str) or ":" not in raw:
+        return
+    command, value = raw.split(":", 1)
+    if command == "reject":
+        raise UseCaseException(
+            status_code=400,
+            message=f"Rejected count {value}",
+            error_code="REJECTED",
+            details={"count": value},
+        )
+    if command == "unavailable":
+        raise UseCaseException(status_code=503, message=f"No counter for {value}", error_code="UNAVAILABLE")
+    if command == "crash":
+        # A class the handler does not recognize.
+        raise AttributeError(f"cannot count {value}")
+
+
 class CountUseCase(UseCase[CountInput, CountOutput]):
     """A hand-written from_json that trusts the shape of the body, as fromJson code often does."""
 
@@ -34,6 +54,7 @@ class CountUseCase(UseCase[CountInput, CountOutput]):
         raw = data["count"]  # KeyError when missing
         if raw == "boom":
             raise UseCaseException(status_code=422, message="No boom", error_code="BOOM")
+        _reject_by_command(raw)
         self._input = CountInput(count=int(raw))  # ValueError / TypeError on a bad shape
 
     @property
@@ -58,17 +79,17 @@ class _SpyLogger:
         return log
 
 
-def _client(logger: _SpyLogger | None = None) -> TestClient:
+def _client(logger: _SpyLogger | None = None, body_limit: int | None = None) -> TestClient:
     async def with_logger(request: Any) -> Any:
         if logger is not None:
             request.state.modular_logger = logger
-        return await usecase_handler(CountUseCase)(request)
+        return await usecase_handler(CountUseCase, body_limit=body_limit)(request)
 
     app = Starlette(routes=[Route("/count", with_logger, methods=["POST"])])
     return TestClient(app, raise_server_exceptions=False)
 
 
-def _post(client: TestClient, body: str) -> Any:
+def _post(client: TestClient, body: str | bytes) -> Any:
     return client.post("/count", content=body, headers={"content-type": "application/json"})
 
 
@@ -129,49 +150,137 @@ _MARK = "LEAKMARK123"
 _MARK_PREFIX = "LEAKMARK"
 
 
-@pytest.mark.parametrize(
-    ("body", "message", "fields"),
-    [
-        pytest.param(
-            '{"refreshToken": ' + _MARK + "}",
-            "Invalid JSON in request body",
-            {"status": 400, "error_type": "JSONDecodeError"},
-            id="invalid JSON",
-        ),
-        pytest.param(
-            '["' + _MARK + '"]',
-            "Request body must be a JSON object",
-            {"status": 400},
-            id="not an object",
-        ),
-        pytest.param(
-            '{"count": "' + _MARK + '"}',
-            "Invalid request body",
-            {"status": 400, "error_type": "ValueError"},
-            id="wrong shape for from_json",
-        ),
-    ],
-)
-def test_rejected_body_leaves_no_request_content_in_the_log(
-    body: str, message: str, fields: dict[str, object]
-) -> None:
-    logger = _SpyLogger()
-    resp = _post(_client(logger), body)
+def _warning(msg: str, fields: dict[str, object]) -> tuple[str, str, dict[str, object]]:
+    return ("warning", msg, fields)
 
-    assert resp.status_code == 400
-    assert resp.json() == {"error": message}
-    assert logger.calls == [("warning", message, fields)]
+
+def _error(msg: str, fields: dict[str, object]) -> tuple[str, str, dict[str, object]]:
+    return ("error", msg, fields)
+
+
+def _expect_no_leak(
+    body: str | bytes,
+    status: int,
+    response: dict[str, object],
+    record: tuple[str, str, dict[str, object]],
+    limit: int | None = None,
+) -> None:
+    """The response is unchanged; the one log record is exactly ``record``; no part of the marker
+    is logged."""
+    logger = _SpyLogger()
+    resp = _post(_client(logger, body_limit=limit), body)
+
+    assert resp.status_code == status
+    assert resp.json() == response
+    assert logger.calls == [record]
     assert _MARK_PREFIX not in repr(logger.calls)
 
 
 @pytest.mark.parametrize(
-    ("payload", "error_type"),
+    ("body", "limit", "status", "response", "record"),
     [
-        ({}, "KeyError"),
-        ({"count": [1]}, "TypeError"),
+        pytest.param(
+            '{"refreshToken": ' + _MARK + "}",
+            None,
+            400,
+            {"error": "Invalid JSON in request body"},
+            _warning("Invalid JSON in request body", {"status": 400, "error_type": "JSONDecodeError"}),
+            id="invalid JSON",
+        ),
+        pytest.param(
+            '{"refreshToken": ' + _MARK + "}",
+            1024,
+            400,
+            {"error": "Invalid JSON in request body"},
+            _warning("Invalid JSON in request body", {"status": 400, "error_type": "JSONDecodeError"}),
+            id="invalid JSON under a body limit",
+        ),
+        pytest.param(
+            '["' + _MARK + '"]',
+            None,
+            400,
+            {"error": "Request body must be a JSON object"},
+            _warning("Request body must be a JSON object", {"status": 400}),
+            id="not an object",
+        ),
+        pytest.param(
+            '{"count": "' + _MARK + '"}',
+            None,
+            400,
+            {"error": "Invalid request body"},
+            _warning("Invalid request body", {"status": 400, "error_type": "ValueError"}),
+            id="wrong shape for from_json",
+        ),
+        pytest.param(
+            '{"count": "reject:' + _MARK + '"}',
+            None,
+            400,
+            {"error": "REJECTED", "message": f"Rejected count {_MARK}", "details": {"count": _MARK}},
+            _warning("UseCaseException", {"status": 400, "error_type": "UseCaseException"}),
+            id="UseCaseException 4xx from from_json",
+        ),
+        pytest.param(
+            '{"count": "unavailable:' + _MARK + '"}',
+            None,
+            503,
+            {"error": "UNAVAILABLE", "message": f"No counter for {_MARK}"},
+            _error("UseCaseException", {"status": 503, "error_type": "UseCaseException"}),
+            id="UseCaseException 5xx from from_json",
+        ),
+        pytest.param(
+            '{"count": "crash:' + _MARK + '"}',
+            None,
+            500,
+            {"error": "Internal server error"},
+            _error("Unexpected error in use case handler", {"status": 500, "error_type": "AttributeError"}),
+            id="unexpected exception from from_json",
+        ),
     ],
 )
-def test_error_type_names_the_class(payload: dict[str, Any], error_type: str) -> None:
-    logger = _SpyLogger()
-    _post(_client(logger), json.dumps(payload))
-    assert logger.calls == [("warning", "Invalid request body", {"status": 400, "error_type": error_type})]
+def test_rejected_body_leaves_no_request_content_in_the_log(
+    body: str,
+    limit: int | None,
+    status: int,
+    response: dict[str, object],
+    record: tuple[str, str, dict[str, object]],
+) -> None:
+    _expect_no_leak(body, status, response, record, limit)
+
+
+# error_type is a constant for each class the handler recognizes.
+_INVALID_UTF8 = b'{"count": "' + _MARK.encode() + b'\xff"}'
+
+
+@pytest.mark.parametrize(
+    ("body", "limit", "record"),
+    [
+        pytest.param(
+            '{"token": "' + _MARK + '"}',
+            None,
+            _warning("Invalid request body", {"status": 400, "error_type": "KeyError"}),
+            id="KeyError",
+        ),
+        pytest.param(
+            '{"count": ["' + _MARK + '"]}',
+            None,
+            _warning("Invalid request body", {"status": 400, "error_type": "TypeError"}),
+            id="TypeError",
+        ),
+        pytest.param(
+            _INVALID_UTF8,
+            None,
+            _warning("Invalid JSON in request body", {"status": 400, "error_type": "UnicodeDecodeError"}),
+            id="UnicodeDecodeError",
+        ),
+        pytest.param(
+            _INVALID_UTF8,
+            1024,
+            _warning("Invalid JSON in request body", {"status": 400, "error_type": "UnicodeDecodeError"}),
+            id="UnicodeDecodeError under a body limit",
+        ),
+    ],
+)
+def test_error_type_names_the_recognized_class(
+    body: str | bytes, limit: int | None, record: tuple[str, str, dict[str, object]]
+) -> None:
+    _expect_no_leak(body, 400, {"error": record[1]}, record, limit)

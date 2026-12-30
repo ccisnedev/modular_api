@@ -253,25 +253,50 @@ metrics path) are excluded from request/response logging by default.
 
 ### Rejected request bodies
 
-A body that cannot become the use case input is answered `400` and logged at
-`warning` level. The record carries the reason as `msg` and only these fields, in
-all three SDKs:
+On a use case route, an exception raised while the body is read or mapped into
+the use case input (the JSON parser, or the use case's `fromJson` /
+`from_json`) is logged with its status and its class, never its message.
+Parsers and conversions quote the input in their messages (V8's `JSON.parse`
+prints a fragment of the body, `int.parse` and `int()` print the value), and a
+body can carry a credential. The response is the same as without this rule.
 
-| `msg` | Fields |
-|---|---|
-| `Invalid JSON in request body` | `status`, `error_type` |
-| `Request body must be a JSON object` | `status` |
-| `Invalid request body` (an exception thrown by `fromJson`) | `status`, `error_type` |
+| Cause | Response | Level | `msg` | Fields |
+|---|---|---|---|---|
+| The body is not valid JSON | `400` | `warning` | `Invalid JSON in request body` | `status`, `error_type` |
+| The body is JSON but not an object | `400` | `warning` | `Request body must be a JSON object` | `status` |
+| `fromJson` throws a shape error | `400` | `warning` | `Invalid request body` | `status`, `error_type` |
+| `fromJson` throws `UseCaseException` | its status and body | `warning` below 500, `error` from 500 | `UseCaseException` | `status`, `error_type` |
+| `fromJson` throws anything else | `500` | `error` | `Unexpected error in use case handler` | `status`, `error_type` |
 
-`error_type` is the class of the exception, as the language names it:
-`SyntaxError`, `TypeError` or `RangeError` in TypeScript; `FormatException`,
-`TypeError`, `ArgumentError` or `RangeError` in Dart; `JSONDecodeError`,
-`UnicodeDecodeError`, `KeyError`, `TypeError` or `ValueError` in Python. The
-exception's message is never logged: parsers and conversions quote the input in
-it (V8's `JSON.parse` prints a fragment of the body, `int.parse` and `int()`
-print the value), and a body can carry a credential. A body over the size limit
-is answered `413` and logged with `status`, `limit` and `length`, which are
-sizes and not content.
+The shape errors are `SyntaxError`, `TypeError` and `RangeError` in TypeScript;
+`FormatException`, `TypeError`, `ArgumentError` and `RangeError` in Dart;
+`KeyError`, `TypeError` and `ValueError` in Python. Invalid JSON is
+`SyntaxError` in TypeScript, `FormatException` in Dart, and `JSONDecodeError`
+or `UnicodeDecodeError` (invalid UTF-8) in Python.
+
+`error_type` is a fixed name for each class the handler recognizes (the ones
+above and `UseCaseException`), so a subclass logs the name of the class it
+extends. Any other class logs the name its class declares. In TypeScript the
+name is never read from `error.name`, which the thrower can set to anything.
+
+A body over the size limit is answered `413` and logged with `status`, `limit`
+and `length`, which are sizes and not content.
+
+**Not covered by this rule.** These paths log nothing about the body, or log an
+exception's text as `error`:
+
+- Schema validation (`@Field` metadata in TypeScript and Dart, Pydantic in
+  Python) and `validate()` answer `400` and emit no record of their own beyond
+  the `request completed` line.
+- A `UseCaseException` or any other exception thrown by `execute()` or
+  `validate()` is logged with `error` set to its text. Write those messages
+  without request values if they must stay out of the log.
+- The general pipeline handler (`Unhandled error in request pipeline`) logs the
+  exception's text. In TypeScript this includes body-parser errors other than
+  invalid JSON and an oversized body.
+- Operational guard failures (`Operational guard failed; …`) and GraphQL
+  telemetry hooks (`graphql telemetry hook failed`, and in Dart
+  `graphql request failed`) log the exception's text.
 
 ## Distributed tracing
 
