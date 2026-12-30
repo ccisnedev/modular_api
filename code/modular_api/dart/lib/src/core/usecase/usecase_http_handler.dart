@@ -43,12 +43,14 @@ Handler useCaseHttpHandler(
         rethrow;
       } on InputValidationException {
         rethrow;
-      } on TypeError catch (e) {
-        throw _BadRequest('Invalid request body', e);
-      } on FormatException catch (e) {
-        throw _BadRequest('Invalid request body', e);
-      } on ArgumentError catch (e) {
-        throw _BadRequest('Invalid request body', e);
+      } on TypeError {
+        throw const _BadRequest('Invalid request body', 'TypeError');
+      } on FormatException {
+        throw const _BadRequest('Invalid request body', 'FormatException');
+      } on RangeError {
+        throw const _BadRequest('Invalid request body', 'RangeError');
+      } on ArgumentError {
+        throw const _BadRequest('Invalid request body', 'ArgumentError');
       }
 
       // 3a. Post-validate for legacy path (no inputExample)
@@ -108,11 +110,13 @@ Handler useCaseHttpHandler(
         body: jsonEncode({'error': 'Request body too large'}),
       );
     } on _BadRequest catch (e) {
-      // A client error: the cause goes to the log at warning level, never into the response.
+      // A client error, logged at warning level with the class of the cause and never its
+      // message: the message describes the input and often quotes it (FormatException prints
+      // the source), and a body can carry a credential. The response carries neither.
       final logger = req.context[loggerContextKey] as ModularLogger?;
       logger?.warning(e.message, fields: {
         'status': 400,
-        if (e.cause != null) 'error': '${e.cause.runtimeType}: ${e.cause}',
+        if (e.errorType != null) 'error_type': e.errorType,
       });
       return Response(
         400,
@@ -157,8 +161,8 @@ Future<Map<String, dynamic>> _jsonFromBody(Request req, int? limit) async {
   final Object? decoded;
   try {
     decoded = jsonDecode(payload); // an empty body is a FormatException too
-  } on FormatException catch (e) {
-    throw _BadRequest('Invalid JSON in request body', e);
+  } on FormatException {
+    throw const _BadRequest('Invalid JSON in request body', 'FormatException');
   }
   if (decoded is! Map<String, dynamic>) {
     throw const _BadRequest('Request body must be a JSON object');
@@ -174,10 +178,14 @@ class _BodyTooLarge implements Exception {
 }
 
 /// A body that cannot become the use case input; answered with 400.
+///
+/// [errorType] is the public class of the exception behind it, named explicitly: the
+/// runtime type of a cast failure is the VM's private `_TypeError`. The exception itself
+/// is not kept, so nothing it says about the input can reach the log.
 class _BadRequest implements Exception {
   final String message;
-  final Object? cause;
-  const _BadRequest(this.message, [this.cause]);
+  final String? errorType;
+  const _BadRequest(this.message, [this.errorType]);
 }
 
 /// Extracts JSON from path-params and query-params (GET)

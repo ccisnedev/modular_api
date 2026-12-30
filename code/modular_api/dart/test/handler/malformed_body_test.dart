@@ -68,27 +68,37 @@ class CountUseCase implements UseCase<CountInput, CountOutput> {
 }
 
 class _SpyLogger implements ModularLogger {
-  final levels = <String>[];
+  final calls = <({String level, String msg, Map<String, dynamic>? fields})>[];
 
-  void _log(String level) => levels.add(level);
+  List<String> get levels => [for (final c in calls) c.level];
+
+  void _log(String level, String msg, Map<String, dynamic>? fields) =>
+      calls.add((level: level, msg: msg, fields: fields));
 
   @override
   void emergency(String msg, {Map<String, dynamic>? fields}) =>
-      _log('emergency');
+      _log('emergency', msg, fields);
   @override
-  void alert(String msg, {Map<String, dynamic>? fields}) => _log('alert');
+  void alert(String msg, {Map<String, dynamic>? fields}) =>
+      _log('alert', msg, fields);
   @override
-  void critical(String msg, {Map<String, dynamic>? fields}) => _log('critical');
+  void critical(String msg, {Map<String, dynamic>? fields}) =>
+      _log('critical', msg, fields);
   @override
-  void error(String msg, {Map<String, dynamic>? fields}) => _log('error');
+  void error(String msg, {Map<String, dynamic>? fields}) =>
+      _log('error', msg, fields);
   @override
-  void warning(String msg, {Map<String, dynamic>? fields}) => _log('warning');
+  void warning(String msg, {Map<String, dynamic>? fields}) =>
+      _log('warning', msg, fields);
   @override
-  void notice(String msg, {Map<String, dynamic>? fields}) => _log('notice');
+  void notice(String msg, {Map<String, dynamic>? fields}) =>
+      _log('notice', msg, fields);
   @override
-  void info(String msg, {Map<String, dynamic>? fields}) => _log('info');
+  void info(String msg, {Map<String, dynamic>? fields}) =>
+      _log('info', msg, fields);
   @override
-  void debug(String msg, {Map<String, dynamic>? fields}) => _log('debug');
+  void debug(String msg, {Map<String, dynamic>? fields}) =>
+      _log('debug', msg, fields);
 }
 
 Request _post(String body, [ModularLogger? logger]) => Request(
@@ -151,5 +161,67 @@ void main() {
     final (status, json) = await _send(jsonEncode({'count': '7'}));
     expect(status, 200);
     expect(json, {'count': 7});
+  });
+
+  // The exception behind a rejected body describes the input, and some quote it: a
+  // FormatException from jsonDecode prints the source, int.parse prints the value. A body can
+  // carry a credential, so the log keeps only the status and the exception class. The same
+  // cases, with the same expectations, are in the TypeScript and Python suites.
+  group('a rejected body leaves no request content in the log', () {
+    const mark = 'LEAKMARK123';
+    // A truncated quote still leaks, so the check looks for a prefix of the marker.
+    const markPrefix = 'LEAKMARK';
+
+    final cases = [
+      (
+        name: 'invalid JSON',
+        body: '{"refreshToken": $mark}',
+        message: 'Invalid JSON in request body',
+        fields: {'status': 400, 'error_type': 'FormatException'},
+      ),
+      (
+        name: 'not an object',
+        body: '["$mark"]',
+        message: 'Request body must be a JSON object',
+        fields: {'status': 400},
+      ),
+      (
+        name: 'wrong shape for fromJson',
+        body: '{"count": "$mark"}',
+        message: 'Invalid request body',
+        fields: {'status': 400, 'error_type': 'FormatException'},
+      ),
+    ];
+
+    for (final c in cases) {
+      test(c.name, () async {
+        final logger = _SpyLogger();
+        final (status, json) = await _send(c.body, logger);
+
+        expect(status, 400);
+        expect(json, {'error': c.message});
+        expect(logger.calls, hasLength(1));
+        expect(logger.calls.single.level, 'warning');
+        expect(logger.calls.single.msg, c.message);
+        expect(logger.calls.single.fields, c.fields);
+        final logged = [
+          for (final call in logger.calls) '${call.msg} ${call.fields}'
+        ].join('\n');
+        expect(logged, isNot(contains(markPrefix)));
+      });
+    }
+
+    // The public class, not the VM's private implementation class (`_TypeError`).
+    final types = {
+      'TypeError': <String, dynamic>{'count': 5},
+      'ArgumentError': {'count': ''},
+    };
+    types.forEach((type, payload) {
+      test('error_type names the class: $type', () async {
+        final logger = _SpyLogger();
+        await _send(jsonEncode(payload), logger);
+        expect(logger.calls.single.fields, {'status': 400, 'error_type': type});
+      });
+    });
   });
 }

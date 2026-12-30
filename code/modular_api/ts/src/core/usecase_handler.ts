@@ -33,7 +33,8 @@ export interface UseCaseHandlerOptions {
  *
  * Errors:
  *   - Body that is not a JSON object, or a TypeError/SyntaxError/RangeError thrown by fromJson
- *                          → 400 (the cause is logged at warning level, not returned)
+ *                          → 400 (logged at warning level with `status` and the cause's class as
+ *                            `error_type`; the cause's message is neither logged nor returned)
  *   - InputValidationError → 400 with structured error message
  *   - UseCaseException     → statusCode from exception, structured JSON body
  *   - Any other Error      → 500 Internal Server Error
@@ -124,12 +125,17 @@ export function useCaseHandler<I extends Input, O extends Output>(
   };
 }
 
-/** A 400 for a body that cannot become the use case input; the cause is logged, never returned. */
+/**
+ * A 400 for a body that cannot become the use case input.
+ *
+ * The log gets the class of the cause, never its message: the message describes the input and
+ * often quotes it (`BigInt('x')` prints the value), and a body can carry a credential.
+ */
 function badRequest(res: Response, message: string, cause?: Error): void {
   const logger = res.locals[LOGGER_LOCALS_KEY] as ModularLogger | undefined;
   logger?.warning(message, {
     status: 400,
-    ...(cause ? { error: `${cause.name}: ${cause.message}` } : {}),
+    ...(cause ? { error_type: cause.name } : {}),
   });
   res.status(400).set(JSON_HEADERS).json({ error: message });
 }

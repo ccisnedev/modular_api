@@ -11,8 +11,8 @@ import { Input, Output, UseCase, type UseCaseFactory } from '../../src/core/usec
 import { Field } from '../../src/core/schema/field';
 import { useCaseHandler } from '../../src/core/usecase_handler';
 import { bodyParserErrorHandler } from '../../src/core/body_parser_error_handler';
-import { loggingMiddleware } from '../../src/core/logger/logging_middleware';
-import { LogLevel } from '../../src/core/logger/logger';
+import { loggingMiddleware, LOGGER_LOCALS_KEY } from '../../src/core/logger/logging_middleware';
+import { LogLevel, type ModularLogger } from '../../src/core/logger/logger';
 import { UseCaseException } from '../../src/core/use_case_exception';
 
 class CountInput extends Input {
@@ -118,5 +118,83 @@ describe('malformed request bodies (issue #44)', () => {
     const res = await post(buildApp(), JSON.stringify({ count: '7' }));
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ count: '7' });
+  });
+});
+
+// ── What a rejected body leaves in the log ──────────────────────────
+//
+// The exception behind a rejected body describes the input, and some quote it: V8's JSON.parse
+// prints a fragment of the source, `BigInt('x')` prints the value. A body can carry a credential,
+// so the log keeps only the status and the exception class. The same cases, with the same
+// expectations, are in the Dart and Python suites.
+
+const MARK = 'LEAKMARK123';
+/** A truncated quote still leaks, so the check looks for a prefix of the marker. */
+const MARK_PREFIX = 'LEAKMARK';
+
+type LogCall = { level: string; msg: string; fields?: Record<string, unknown> };
+
+function spyLogger(calls: LogCall[]): ModularLogger {
+  const at =
+    (level: string) =>
+    (msg: string, fields?: Record<string, unknown>): void => {
+      calls.push({ level, msg, fields });
+    };
+  return {
+    traceId: 'test-trace',
+    emergency: at('emergency'),
+    alert: at('alert'),
+    critical: at('critical'),
+    error: at('error'),
+    warning: at('warning'),
+    notice: at('notice'),
+    info: at('info'),
+    debug: at('debug'),
+  };
+}
+
+function buildSpiedApp(calls: LogCall[]) {
+  const app = express();
+  app.use((_req, res, next) => {
+    res.locals[LOGGER_LOCALS_KEY] = spyLogger(calls);
+    next();
+  });
+  app.use(express.json());
+  app.use(bodyParserErrorHandler);
+  app.post('/count', useCaseHandler(CountUseCase.fromJson as UseCaseFactory));
+  return app;
+}
+
+describe('a rejected body leaves no request content in the log', () => {
+  it.each([
+    [
+      'invalid JSON',
+      `{"refreshToken": ${MARK}}`,
+      'Invalid JSON in request body',
+      { status: 400, error_type: 'SyntaxError' },
+    ],
+    ['not an object', `["${MARK}"]`, 'Request body must be a JSON object', { status: 400 }],
+    [
+      'wrong shape for fromJson',
+      `{"count": "${MARK}"}`,
+      'Invalid request body',
+      { status: 400, error_type: 'SyntaxError' },
+    ],
+  ])('%s', async (_, body, message, fields) => {
+    const calls: LogCall[] = [];
+    const res = await post(buildSpiedApp(calls), body);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: message });
+    expect(calls).toEqual([{ level: 'warning', msg: message, fields }]);
+    expect(JSON.stringify(calls)).not.toContain(MARK_PREFIX);
+  });
+
+  it.each([[{}, 'TypeError']])('error_type names the class: %j gives %s', async (payload, type) => {
+    const calls: LogCall[] = [];
+    await post(buildSpiedApp(calls), JSON.stringify(payload));
+    expect(calls).toEqual([
+      { level: 'warning', msg: 'Invalid request body', fields: { status: 400, error_type: type } },
+    ]);
   });
 });

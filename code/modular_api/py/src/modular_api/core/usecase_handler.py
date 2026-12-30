@@ -55,14 +55,15 @@ def _format_validation_message(field: str, error_type: str) -> str:
 def _bad_request(request: Request, message: str, cause: BaseException | None) -> Response:
     """A 400 for a body that cannot become the use case input.
 
-    The cause goes to the log at warning level, never into the response: it is a client error,
-    not an unexpected server failure.
+    Logged at warning level with the class of the cause and never its message: the message
+    describes the input and often quotes it (``int("x")`` prints the value), and a body can carry
+    a credential. The response carries neither: it is a client error, not a server failure.
     """
     logger = getattr(request.state, LOGGER_STATE_KEY, None)
     if logger is not None:
         fields: dict[str, object] = {"status": 400}
         if cause is not None:
-            fields["error"] = f"{type(cause).__name__}: {cause}"
+            fields["error_type"] = type(cause).__name__
         logger.warning(message, fields=fields)
     return Response(
         content=json.dumps({"error": message}),
@@ -148,15 +149,11 @@ def usecase_handler(factory: UseCaseFactory, *, body_limit: int | None = None) -
                         if raw is None:
                             return _too_large(request, body_limit)
                         payload = json.loads(raw)
-                except ValueError:  # json.JSONDecodeError, also for an empty body
-                    return _bad_request(request, "Invalid JSON in request body", None)
+                except ValueError as exc:  # json.JSONDecodeError, also for an empty body
+                    return _bad_request(request, "Invalid JSON in request body", exc)
 
                 if not isinstance(payload, dict):
-                    return Response(
-                        content=json.dumps({"error": "Request body must be a JSON object"}),
-                        status_code=400,
-                        media_type=_JSON_CONTENT_TYPE,
-                    )
+                    return _bad_request(request, "Request body must be a JSON object", None)
 
                 data = cast("dict[str, Any]", payload)
 

@@ -17,8 +17,8 @@ import type { ModularLogger } from './logger/logger';
  * When `express.json()` encounters malformed JSON, it calls `next(err)`
  * with a `SyntaxError` whose `type` is `'entity.parse.failed'`.
  * This handler intercepts that specific error, logs it through the
- * request-scoped logger (so it carries `trace_id`), and returns a
- * structured 400 response.
+ * request-scoped logger (so it carries `trace_id`) with only `status` and
+ * `error_type`, never the error message, and returns a structured 400 response.
  *
  * Any other error is forwarded to the next error handler via `next(err)`.
  */
@@ -29,10 +29,12 @@ export function bodyParserErrorHandler(
   next: NextFunction,
 ): void {
   if (err instanceof SyntaxError && err.type === 'entity.parse.failed') {
+    // Only the class of the error: V8 quotes a fragment of the body in the message, and a body
+    // can carry a credential.
     const logger = res.locals[LOGGER_LOCALS_KEY] as ModularLogger | undefined;
     logger?.warning('Invalid JSON in request body', {
-      error: err.message,
       status: 400,
+      error_type: err.name,
     });
     res.status(400).json({ error: 'Invalid JSON in request body' });
     return;

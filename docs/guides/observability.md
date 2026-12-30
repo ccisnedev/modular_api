@@ -251,6 +251,28 @@ not trace at all.
 Operational routes (`{basePath}/health`, `/docs`, `/openapi.json|yaml`, and the
 metrics path) are excluded from request/response logging by default.
 
+### Rejected request bodies
+
+A body that cannot become the use case input is answered `400` and logged at
+`warning` level. The record carries the reason as `msg` and only these fields, in
+all three SDKs:
+
+| `msg` | Fields |
+|---|---|
+| `Invalid JSON in request body` | `status`, `error_type` |
+| `Request body must be a JSON object` | `status` |
+| `Invalid request body` (an exception thrown by `fromJson`) | `status`, `error_type` |
+
+`error_type` is the class of the exception, as the language names it:
+`SyntaxError`, `TypeError` or `RangeError` in TypeScript; `FormatException`,
+`TypeError`, `ArgumentError` or `RangeError` in Dart; `JSONDecodeError`,
+`UnicodeDecodeError`, `KeyError`, `TypeError` or `ValueError` in Python. The
+exception's message is never logged: parsers and conversions quote the input in
+it (V8's `JSON.parse` prints a fragment of the body, `int.parse` and `int()`
+print the value), and a body can carry a credential. A body over the size limit
+is answered `413` and logged with `status`, `limit` and `length`, which are
+sizes and not content.
+
 ## Distributed tracing
 
 modular_api **instruments** with OpenTelemetry; your application **supplies the

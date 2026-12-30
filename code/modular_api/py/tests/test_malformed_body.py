@@ -115,3 +115,63 @@ def test_well_formed_body_still_succeeds() -> None:
     resp = _post(_client(), json.dumps({"count": "7"}))
     assert resp.status_code == 200
     assert resp.json() == {"count": 7}
+
+
+# ── What a rejected body leaves in the log ──────────────────────────
+#
+# The exception behind a rejected body describes the input, and some quote it: ``int("x")``
+# prints the value. A body can carry a credential, so the log keeps only the status and the
+# exception class. The same cases, with the same expectations, are in the TypeScript and Dart
+# suites.
+
+_MARK = "LEAKMARK123"
+# A truncated quote still leaks, so the check looks for a prefix of the marker.
+_MARK_PREFIX = "LEAKMARK"
+
+
+@pytest.mark.parametrize(
+    ("body", "message", "fields"),
+    [
+        pytest.param(
+            '{"refreshToken": ' + _MARK + "}",
+            "Invalid JSON in request body",
+            {"status": 400, "error_type": "JSONDecodeError"},
+            id="invalid JSON",
+        ),
+        pytest.param(
+            '["' + _MARK + '"]',
+            "Request body must be a JSON object",
+            {"status": 400},
+            id="not an object",
+        ),
+        pytest.param(
+            '{"count": "' + _MARK + '"}',
+            "Invalid request body",
+            {"status": 400, "error_type": "ValueError"},
+            id="wrong shape for from_json",
+        ),
+    ],
+)
+def test_rejected_body_leaves_no_request_content_in_the_log(
+    body: str, message: str, fields: dict[str, object]
+) -> None:
+    logger = _SpyLogger()
+    resp = _post(_client(logger), body)
+
+    assert resp.status_code == 400
+    assert resp.json() == {"error": message}
+    assert logger.calls == [("warning", message, fields)]
+    assert _MARK_PREFIX not in repr(logger.calls)
+
+
+@pytest.mark.parametrize(
+    ("payload", "error_type"),
+    [
+        ({}, "KeyError"),
+        ({"count": [1]}, "TypeError"),
+    ],
+)
+def test_error_type_names_the_class(payload: dict[str, Any], error_type: str) -> None:
+    logger = _SpyLogger()
+    _post(_client(logger), json.dumps(payload))
+    assert logger.calls == [("warning", "Invalid request body", {"status": 400, "error_type": error_type})]
