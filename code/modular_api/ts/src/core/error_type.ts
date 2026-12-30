@@ -8,43 +8,29 @@
 import { UseCaseException } from './use_case_exception';
 
 /**
- * Classes the framework recognizes, most specific first, each with a constant name.
+ * Classes the framework recognizes, most specific first, each with a constant name. They are
+ * the classes the use case handler treats specifically: the same set as in Dart and Python.
  *
- * The constant is what makes the field safe: `error.name` is an ordinary writable property, so
- * code that rejects a value can put that value in it, and it would reach the log.
+ * The constant is what makes the field safe: `error.name` is an ordinary writable property, and
+ * a class or constructor name is chosen by whoever wrote the class, so neither is read.
  */
 const RECOGNIZED: ReadonlyArray<readonly [abstract new (...args: never[]) => unknown, string]> = [
   [UseCaseException, 'UseCaseException'],
   [SyntaxError, 'SyntaxError'],
   [TypeError, 'TypeError'],
   [RangeError, 'RangeError'],
-  [ReferenceError, 'ReferenceError'],
-  [URIError, 'URIError'],
-  [EvalError, 'EvalError'],
 ];
 
-const IDENTIFIER = /^[A-Za-z_$][\w$]{0,99}$/;
+/** `error_type` for any other class, the same value in the three SDKs. */
+export const UNRECOGNIZED_ERROR_TYPE = 'unrecognized';
 
 /**
- * The class of `error`, for the `error_type` log field.
- *
- * A recognized class gives its constant name. Any other class gives the name its constructor
- * declares, read through the prototype and not from the instance, and only when it is a plain
- * identifier; otherwise `'Error'` or `'unknown'`.
+ * The class of `error`, for the `error_type` log field: the constant of the first recognized
+ * class it is an instance of, otherwise {@link UNRECOGNIZED_ERROR_TYPE}.
  */
 export function errorTypeOf(error: unknown): string {
   for (const [cls, name] of RECOGNIZED) {
     if (error instanceof cls) return name;
   }
-  try {
-    const proto: unknown =
-      error === null || error === undefined ? null : Object.getPrototypeOf(error);
-    const ctor: unknown =
-      proto === null ? undefined : (proto as { constructor?: unknown }).constructor;
-    const declared = typeof ctor === 'function' ? ctor.name : undefined;
-    if (typeof declared === 'string' && IDENTIFIER.test(declared)) return declared;
-  } catch {
-    // A proxy or an exotic object: fall through to the generic names.
-  }
-  return error instanceof Error ? 'Error' : 'unknown';
+  return UNRECOGNIZED_ERROR_TYPE;
 }

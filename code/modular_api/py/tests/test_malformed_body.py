@@ -27,6 +27,14 @@ class CountOutput(Output):
         return 200
 
 
+class LEAKMARK123Error(Exception):
+    """A class whose name carries the marker: a class name is not a safe source for error_type."""
+
+
+class LEAKMARK123TypeError(TypeError):
+    """A subclass of a recognized class whose name carries the marker."""
+
+
 def _reject_by_command(raw: object) -> None:
     """Commands a test puts in ``count`` to make from_json raise, each quoting the value it got
     the way real mapping code does. The TypeScript and Dart suites have the same commands."""
@@ -45,6 +53,18 @@ def _reject_by_command(raw: object) -> None:
     if command == "crash":
         # A class the handler does not recognize.
         raise AttributeError(f"cannot count {value}")
+    if command == "hostile":
+        raise LEAKMARK123Error(f"cannot count {value}")
+    if command == "hostile-shape":
+        raise LEAKMARK123TypeError(f"cannot count {value}")
+    if command == "unserializable":
+        # json.dumps cannot serialize an object(), so the error response itself fails.
+        raise UseCaseException(
+            status_code=400,
+            message=f"Rejected count {value}",
+            error_code="REJECTED",
+            details={"count": object()},
+        )
 
 
 class CountUseCase(UseCase[CountInput, CountOutput]):
@@ -232,8 +252,24 @@ def _expect_no_leak(
             None,
             500,
             {"error": "Internal server error"},
-            _error("Unexpected error in use case handler", {"status": 500, "error_type": "AttributeError"}),
+            _error("Unexpected error in use case handler", {"status": 500, "error_type": "unrecognized"}),
             id="unexpected exception from from_json",
+        ),
+        pytest.param(
+            '{"count": "hostile:' + _MARK + '"}',
+            None,
+            500,
+            {"error": "Internal server error"},
+            _error("Unexpected error in use case handler", {"status": 500, "error_type": "unrecognized"}),
+            id="unrecognized class whose name carries the marker",
+        ),
+        pytest.param(
+            '{"count": "hostile-shape:' + _MARK + '"}',
+            None,
+            400,
+            {"error": "Invalid request body"},
+            _warning("Invalid request body", {"status": 400, "error_type": "TypeError"}),
+            id="subclass of a recognized class whose name carries the marker",
         ),
     ],
 )
@@ -284,3 +320,17 @@ def test_error_type_names_the_recognized_class(
     body: str | bytes, limit: int | None, record: tuple[str, str, dict[str, object]]
 ) -> None:
     _expect_no_leak(body, 400, {"error": record[1]}, record, limit)
+
+
+def test_use_case_exception_whose_response_cannot_be_serialized_fails_as_before() -> None:
+    """The sanitized log must not move the catch boundaries: when the error response itself cannot
+    be serialized, the request fails exactly as it did before, outside the handler's catch."""
+    logger = _SpyLogger()
+    resp = _post(_client(logger), '{"count": "unserializable:' + _MARK + '"}')
+
+    # Starlette's own server-error middleware answers.
+    assert resp.status_code == 500
+    assert resp.headers["content-type"].startswith("text/plain")
+    assert resp.text == "Internal Server Error"
+    assert logger.calls == [_warning("UseCaseException", {"status": 400, "error_type": "UseCaseException"})]
+    assert _MARK_PREFIX not in repr(logger.calls)

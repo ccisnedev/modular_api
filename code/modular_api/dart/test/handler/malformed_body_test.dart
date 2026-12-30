@@ -19,6 +19,11 @@ class CountCrash implements Exception {
   String toString() => 'CountCrash: cannot count $value';
 }
 
+/// Classes whose names carry the marker: a class name is not a safe source for `error_type`.
+class LEAKMARK123Exception implements Exception {}
+
+class LEAKMARK123TypeError extends TypeError {}
+
 /// Commands a test puts in `count` to make fromJson throw, each quoting the value it got the
 /// way real mapping code does. The TypeScript and Python suites have the same commands.
 void _rejectByCommand(String raw) {
@@ -39,6 +44,17 @@ void _rejectByCommand(String raw) {
           errorCode: 'UNAVAILABLE');
     case 'crash':
       throw CountCrash(value);
+    case 'hostile':
+      throw LEAKMARK123Exception();
+    case 'hostile-shape':
+      throw LEAKMARK123TypeError();
+    case 'unserializable':
+      // jsonEncode cannot serialize an Object, so the error response itself fails.
+      throw UseCaseException(
+          statusCode: 400,
+          message: 'Rejected count $value',
+          errorCode: 'REJECTED',
+          details: {'count': Object()});
     case 'range':
       throw RangeError('Count out of range: $value');
     case 'arg':
@@ -294,7 +310,23 @@ void main() {
         status: 500,
         response: {'error': 'Internal server error'},
         record: error('Unexpected error in use case handler',
-            {'status': 500, 'error_type': 'CountCrash'}),
+            {'status': 500, 'error_type': 'unrecognized'}),
+      ),
+      _LeakCase(
+        name: 'unrecognized class whose name carries the marker',
+        body: '{"count": "hostile:$mark"}',
+        status: 500,
+        response: {'error': 'Internal server error'},
+        record: error('Unexpected error in use case handler',
+            {'status': 500, 'error_type': 'unrecognized'}),
+      ),
+      _LeakCase(
+        name: 'subclass of a recognized class whose name carries the marker',
+        body: '{"count": "hostile-shape:$mark"}',
+        status: 400,
+        response: {'error': 'Invalid request body'},
+        record: warning(
+            'Invalid request body', {'status': 400, 'error_type': 'TypeError'}),
       ),
     ];
     for (final c in cases) {
@@ -333,6 +365,28 @@ void main() {
       test('error_type names the recognized class: ${c.name}',
           () => expectNoLeak(c));
     }
+
+    // The sanitized log must not move the catch boundaries: when the error response itself
+    // cannot be serialized, the request fails exactly as it did before, outside the handler.
+    test(
+        'a UseCaseException whose response cannot be serialized fails as before',
+        () async {
+      final logger = _SpyLogger();
+      final handler = useCaseHttpHandler(CountUseCase.fromJson);
+
+      await expectLater(
+          handler(_post('{"count": "unserializable:$mark"}', logger)),
+          throwsA(isA<JsonUnsupportedObjectError>()));
+      expect([
+        for (final call in logger.calls)
+          {'level': call.level, 'msg': call.msg, 'fields': call.fields}
+      ], [
+        warning('UseCaseException',
+            {'status': 400, 'error_type': 'UseCaseException'})
+      ]);
+      expect(jsonEncode([for (final call in logger.calls) call.fields]),
+          isNot(contains(markPrefix)));
+    });
   });
 }
 

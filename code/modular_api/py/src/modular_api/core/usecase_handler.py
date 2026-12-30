@@ -53,7 +53,8 @@ def _format_validation_message(field: str, error_type: str) -> str:
 
 
 # Classes the handler recognizes, most specific first, each with a constant name. ``error_type``
-# carries the class of an exception and nothing it says: its message describes the input.
+# carries the class of an exception and nothing it says: its message describes the input. The
+# name of any other class is not used either, because whoever wrote the class chose it.
 _RECOGNIZED: tuple[tuple[type[BaseException], str], ...] = (
     (UseCaseException, "UseCaseException"),
     (json.JSONDecodeError, "JSONDecodeError"),
@@ -64,13 +65,17 @@ _RECOGNIZED: tuple[tuple[type[BaseException], str], ...] = (
 )
 
 
+# ``error_type`` for any other class, the same value in the three SDKs.
+_UNRECOGNIZED_ERROR_TYPE = "unrecognized"
+
+
 def _error_type(exc: BaseException) -> str:
-    """The class of ``exc`` for the ``error_type`` log field: a constant for a recognized class,
-    otherwise the name the class declares."""
+    """The class of ``exc`` for the ``error_type`` log field: the constant of the first recognized
+    class it is an instance of, otherwise ``"unrecognized"``."""
     for cls, name in _RECOGNIZED:
         if isinstance(exc, cls):
             return name
-    return type(exc).__name__
+    return _UNRECOGNIZED_ERROR_TYPE
 
 
 def _bad_request(request: Request, message: str, cause: BaseException | None) -> Response:
@@ -93,36 +98,17 @@ def _bad_request(request: Request, message: str, cause: BaseException | None) ->
     )
 
 
-def _rejected_input(request: Request, exc: UseCaseException) -> Response:
-    """A ``UseCaseException`` raised by ``from_json``: the usual response, and a log record with
-    only its status and class, because its message was written while rejecting the input."""
+def _log_by_class(request: Request, msg: str, status: int, exc: BaseException) -> None:
+    """Logs an exception raised by ``from_json`` with its status and class only, never its message:
+    the message was written while rejecting the input. Warning below 500, error from 500."""
     logger = getattr(request.state, LOGGER_STATE_KEY, None)
-    if logger is not None:
-        fields: dict[str, object] = {"status": exc.status_code, "error_type": _error_type(exc)}
-        if exc.status_code >= 500:
-            logger.error("UseCaseException", fields=fields)
-        else:
-            logger.warning("UseCaseException", fields=fields)
-    return Response(
-        content=json.dumps(exc.to_json()),
-        status_code=exc.status_code,
-        media_type=_JSON_CONTENT_TYPE,
-    )
-
-
-def _input_mapping_failed(request: Request, exc: BaseException) -> Response:
-    """Any other exception raised by ``from_json``: the generic 500, logged by class only."""
-    logger = getattr(request.state, LOGGER_STATE_KEY, None)
-    if logger is not None:
-        logger.error(
-            "Unexpected error in use case handler",
-            fields={"status": 500, "error_type": _error_type(exc)},
-        )
-    return Response(
-        content=json.dumps({"error": "Internal server error"}),
-        status_code=500,
-        media_type=_JSON_CONTENT_TYPE,
-    )
+    if logger is None:
+        return
+    fields: dict[str, object] = {"status": status, "error_type": _error_type(exc)}
+    if status >= 500:
+        logger.error(msg, fields=fields)
+    else:
+        logger.warning(msg, fields=fields)
 
 
 def _declared_length(request: Request) -> int | None:
@@ -184,6 +170,10 @@ def usecase_handler(factory: UseCaseFactory, *, body_limit: int | None = None) -
     """
 
     async def endpoint(request: Request) -> Response:
+        # True while `from_json` runs. An exception raised there describes the input, so the
+        # handlers below log it by class only. The catch boundaries and the responses stay as
+        # they are.
+        mapping_input = False
         try:
             # 1. Extract payload
             method = request.method.upper()
@@ -212,18 +202,16 @@ def usecase_handler(factory: UseCaseFactory, *, body_limit: int | None = None) -
 
             # 2. Build use case. `from_json` only maps untrusted input into the use case input, so a
             #    TypeError, KeyError or ValueError raised there means the body has the wrong shape:
-            #    a client error. Whatever it raises describes the input, so it is logged by class
-            #    only. Pydantic's ValidationError keeps its own handling below, which logs nothing.
+            #    a client error. Pydantic's ValidationError and UseCaseException keep their own
+            #    handling below.
+            mapping_input = True
             try:
                 use_case = factory(data)
-            except ValidationError:
+            except (UseCaseException, ValidationError):
                 raise
-            except UseCaseException as exc:
-                return _rejected_input(request, exc)
             except (TypeError, KeyError, ValueError) as exc:
                 return _bad_request(request, "Invalid request body", exc)
-            except Exception as exc:
-                return _input_mapping_failed(request, exc)
+            mapping_input = False
 
             # 2b. Inject request-scoped logger (if logging middleware placed one)
             logger = getattr(request.state, LOGGER_STATE_KEY, None)
@@ -251,7 +239,9 @@ def usecase_handler(factory: UseCaseFactory, *, body_limit: int | None = None) -
 
         except UseCaseException as exc:
             logger = getattr(request.state, LOGGER_STATE_KEY, None)
-            if logger is not None:
+            if mapping_input:
+                _log_by_class(request, "UseCaseException", exc.status_code, exc)
+            elif logger is not None:
                 logger.error("UseCaseException", fields={"error": str(exc), "status": exc.status_code})
             return Response(
                 content=json.dumps(exc.to_json()),
@@ -270,7 +260,9 @@ def usecase_handler(factory: UseCaseFactory, *, body_limit: int | None = None) -
             )
         except Exception as exc:
             logger = getattr(request.state, LOGGER_STATE_KEY, None)
-            if logger is not None:
+            if mapping_input:
+                _log_by_class(request, "Unexpected error in use case handler", 500, exc)
+            elif logger is not None:
                 logger.error("Unexpected error in use case handler", fields={"error": str(exc)})
             return Response(
                 content=json.dumps({"error": "Internal server error"}),

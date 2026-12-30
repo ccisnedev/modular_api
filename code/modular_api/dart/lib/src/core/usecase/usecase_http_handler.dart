@@ -22,6 +22,10 @@ Handler useCaseHttpHandler(
   final preValidationFields = inputExample?.schemaFields;
 
   return (Request req) async {
+    // True while fromJson runs. An exception thrown there describes the input, so the
+    // handlers below log it by class only. The catch boundaries and the responses stay as
+    // they are.
+    var mappingInput = false;
     try {
       // 1. Extract JSON (either from body or params)
       final data = req.method.toUpperCase() == 'GET'
@@ -35,16 +39,15 @@ Handler useCaseHttpHandler(
 
       // 3. Build and validate the UseCase. fromJson only maps untrusted input into the
       //    use case input, so a TypeError, FormatException or ArgumentError thrown there
-      //    means the body has the wrong shape: a client error. Whatever it throws describes
-      //    the input, so it is logged by class only. InputValidationException keeps its own
-      //    handling, which logs nothing.
+      //    means the body has the wrong shape: a client error.
       final UseCase useCase;
+      mappingInput = true;
       try {
         useCase = fromJson(data);
+      } on UseCaseException {
+        rethrow;
       } on InputValidationException {
         rethrow;
-      } on UseCaseException catch (e) {
-        throw _RejectedInput(e);
       } on TypeError {
         throw const _BadRequest('Invalid request body', 'TypeError');
       } on FormatException {
@@ -53,9 +56,8 @@ Handler useCaseHttpHandler(
         throw const _BadRequest('Invalid request body', 'RangeError');
       } on ArgumentError {
         throw const _BadRequest('Invalid request body', 'ArgumentError');
-      } catch (e) {
-        throw _InputMappingFailed(e.runtimeType.toString());
       }
+      mappingInput = false;
 
       // 3a. Post-validate for legacy path (no inputExample)
       if (preValidationFields == null) {
@@ -88,8 +90,13 @@ Handler useCaseHttpHandler(
       );
     } on UseCaseException catch (e) {
       final logger = req.context[loggerContextKey] as ModularLogger?;
-      logger?.error('UseCaseException',
-          fields: {'error': e.toString(), 'status': e.statusCode});
+      if (mappingInput) {
+        _logByClass(
+            logger, 'UseCaseException', e.statusCode, 'UseCaseException');
+      } else {
+        logger?.error('UseCaseException',
+            fields: {'error': e.toString(), 'status': e.statusCode});
+      }
       return Response(
         e.statusCode,
         headers: jsonHeaders,
@@ -100,31 +107,6 @@ Handler useCaseHttpHandler(
         400,
         headers: jsonHeaders,
         body: jsonEncode({'error': e.message}),
-      );
-    } on _RejectedInput catch (r) {
-      // The response is the one any UseCaseException gets; the log carries only its status
-      // and class, because the message was written while rejecting the input.
-      final e = r.exception;
-      final logger = req.context[loggerContextKey] as ModularLogger?;
-      final fields = {'status': e.statusCode, 'error_type': 'UseCaseException'};
-      if (e.statusCode >= 500) {
-        logger?.error('UseCaseException', fields: fields);
-      } else {
-        logger?.warning('UseCaseException', fields: fields);
-      }
-      return Response(
-        e.statusCode,
-        headers: jsonHeaders,
-        body: jsonEncode(e.toJson()),
-      );
-    } on _InputMappingFailed catch (e) {
-      final logger = req.context[loggerContextKey] as ModularLogger?;
-      logger?.error('Unexpected error in use case handler',
-          fields: {'status': 500, 'error_type': e.errorType});
-      return Response(
-        500,
-        headers: jsonHeaders,
-        body: jsonEncode({'error': 'Internal server error'}),
       );
     } on _BodyTooLarge catch (e) {
       final logger = req.context[loggerContextKey] as ModularLogger?;
@@ -154,8 +136,13 @@ Handler useCaseHttpHandler(
       );
     } catch (e) {
       final logger = req.context[loggerContextKey] as ModularLogger?;
-      logger?.error('Unexpected error in use case handler',
-          fields: {'error': e.toString()});
+      if (mappingInput) {
+        _logByClass(logger, 'Unexpected error in use case handler', 500,
+            _unrecognizedErrorType);
+      } else {
+        logger?.error('Unexpected error in use case handler',
+            fields: {'error': e.toString()});
+      }
       return Response(
         500,
         headers: jsonHeaders,
@@ -217,17 +204,21 @@ class _BadRequest implements Exception {
   const _BadRequest(this.message, [this.errorType]);
 }
 
-/// A UseCaseException thrown by fromJson: answered as usual, logged without its message.
-class _RejectedInput implements Exception {
-  final UseCaseException exception;
-  const _RejectedInput(this.exception);
-}
+/// `error_type` for an exception of a class the handler does not recognize; the same value
+/// in the three SDKs. A runtime type is not used: its name is chosen by whoever wrote the
+/// class, and the VM's own are private (`_TypeError`).
+const _unrecognizedErrorType = 'unrecognized';
 
-/// Any other exception thrown by fromJson: answered with the generic 500. Only the name of
-/// its class is kept.
-class _InputMappingFailed implements Exception {
-  final String errorType;
-  const _InputMappingFailed(this.errorType);
+/// Logs an exception thrown by fromJson with its status and class only, never its message:
+/// the message was written while rejecting the input. Warning below 500, error from 500.
+void _logByClass(
+    ModularLogger? logger, String msg, int status, String errorType) {
+  final fields = {'status': status, 'error_type': errorType};
+  if (status >= 500) {
+    logger?.error(msg, fields: fields);
+  } else {
+    logger?.warning(msg, fields: fields);
+  }
 }
 
 /// Extracts JSON from path-params and query-params (GET)

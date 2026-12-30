@@ -32,6 +32,10 @@ class CountOutput extends Output {
  * Commands a test puts in `count` to make fromJson throw, each quoting the value it got the way
  * real mapping code does. The Dart and Python suites have the same commands.
  */
+/** Classes whose names carry the marker: a class name is not a safe source for `error_type`. */
+class LEAKMARK123Error extends Error {}
+class LEAKMARK123TypeError extends TypeError {}
+
 function rejectByCommand(raw: string): void {
   const [command, value] = [raw.slice(0, raw.indexOf(':')), raw.slice(raw.indexOf(':') + 1)];
   switch (command) {
@@ -52,6 +56,18 @@ function rejectByCommand(raw: string): void {
       throw new Error(`Cannot count ${value}`);
     case 'range':
       throw new RangeError(`Count out of range: ${value}`);
+    case 'hostile':
+      throw new LEAKMARK123Error(`Cannot count ${value}`);
+    case 'hostile-shape':
+      throw new LEAKMARK123TypeError(`Cannot count ${value}`);
+    case 'unserializable':
+      // JSON.stringify cannot serialize a BigInt, so the error response itself fails.
+      throw new UseCaseException({
+        statusCode: 400,
+        message: `Rejected count ${value}`,
+        errorCode: 'REJECTED',
+        details: { count: BigInt(1) },
+      });
     case 'name': {
       // `name` is an ordinary writable property: it is not a safe source for the class.
       const error = new TypeError('Bad count');
@@ -280,7 +296,27 @@ describe('a rejected body leaves no request content in the log', () => {
       body: `{"count": "crash:${MARK}"}`,
       status: 500,
       response: { error: 'Internal server error' },
-      record: error('Unexpected error in use case handler', { status: 500, error_type: 'Error' }),
+      record: error('Unexpected error in use case handler', {
+        status: 500,
+        error_type: 'unrecognized',
+      }),
+    },
+    {
+      name: 'unrecognized class whose name carries the marker',
+      body: `{"count": "hostile:${MARK}"}`,
+      status: 500,
+      response: { error: 'Internal server error' },
+      record: error('Unexpected error in use case handler', {
+        status: 500,
+        error_type: 'unrecognized',
+      }),
+    },
+    {
+      name: 'subclass of a recognized class whose name carries the marker',
+      body: `{"count": "hostile-shape:${MARK}"}`,
+      status: 400,
+      response: { error: 'Invalid request body' },
+      record: warning('Invalid request body', { status: 400, error_type: 'TypeError' }),
     },
   ];
   it.each(cases)('$name', expectNoLeak);
@@ -310,4 +346,19 @@ describe('a rejected body leaves no request content in the log', () => {
     },
   ];
   it.each(classes)('error_type names the recognized class: $name', expectNoLeak);
+
+  // The sanitized log must not move the catch boundaries: when the error response itself cannot
+  // be serialized, the request fails exactly as it did before, outside the handler's catch.
+  it('a UseCaseException whose response cannot be serialized fails as before', async () => {
+    const calls: LogCall[] = [];
+    const res = await post(buildSpiedApp(calls), `{"count": "unserializable:${MARK}"}`);
+
+    // Express's own final handler answers, with the status the handler had already set.
+    expect(res.status).toBe(400);
+    expect(res.headers['content-type']).toMatch(/^text\/html/);
+    expect(calls).toEqual([
+      warning('UseCaseException', { status: 400, error_type: 'UseCaseException' }),
+    ]);
+    expect(JSON.stringify(calls)).not.toContain(MARK_PREFIX);
+  });
 });

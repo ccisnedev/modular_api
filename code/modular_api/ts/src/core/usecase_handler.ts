@@ -50,6 +50,9 @@ export function useCaseHandler<I extends Input, O extends Output>(
   options: UseCaseHandlerOptions = {},
 ): RequestHandler {
   return async (req: Request, res: Response): Promise<void> => {
+    // True while fromJson runs. An exception thrown there describes the input, so the catch
+    // below logs it by class only. The catch boundaries and the responses stay as they are.
+    let mappingInput = false;
     try {
       // 1. Extract payload
       const isQuery = req.method.toUpperCase() === 'GET' || req.method.toUpperCase() === 'DELETE';
@@ -70,16 +73,19 @@ export function useCaseHandler<I extends Input, O extends Output>(
 
       // 3. Build use case. fromJson only maps untrusted input into the use case input, so a
       //    TypeError, SyntaxError or RangeError thrown there means the body has the wrong shape:
-      //    a client error. Whatever it throws describes the input, so it is logged by class
-      //    only. InputValidationError keeps its own handling, which logs nothing.
+      //    a client error. UseCaseException and InputValidationError keep their own handling.
       let useCase: UseCase<I, O>;
+      mappingInput = true;
       try {
         useCase = factory(data);
       } catch (err) {
-        if (err instanceof InputValidationError) throw err;
-        inputMappingFailed(res, err);
-        return;
+        if (err instanceof TypeError || err instanceof SyntaxError || err instanceof RangeError) {
+          badRequest(res, 'Invalid request body', err);
+          return;
+        }
+        throw err;
       }
+      mappingInput = false;
 
       // 3a. Post-validate for legacy path (no inputClass)
       if (!options.inputClass) {
@@ -115,42 +121,40 @@ export function useCaseHandler<I extends Input, O extends Output>(
         return;
       }
       if (err instanceof UseCaseException) {
-        logger?.error('UseCaseException', { error: err.toString(), status: err.statusCode });
+        if (mappingInput) {
+          logByClass(logger, 'UseCaseException', err.statusCode, err);
+        } else {
+          logger?.error('UseCaseException', { error: err.toString(), status: err.statusCode });
+        }
         res.status(err.statusCode).set(JSON_HEADERS).json(err.toJson());
         return;
       }
-      logger?.error('Unexpected error in use case handler', { error: String(err) });
+      if (mappingInput) {
+        logByClass(logger, 'Unexpected error in use case handler', 500, err);
+      } else {
+        logger?.error('Unexpected error in use case handler', { error: String(err) });
+      }
       res.status(500).set(JSON_HEADERS).json({ error: 'Internal server error' });
     }
   };
 }
 
 /**
- * Answers an exception thrown by the factory, with the response the outer handler would give,
- * and logs only its status and class: `UseCaseException` at warning (4xx) or error (5xx), a
- * shape error as a 400, and anything else as the generic 500 at error level.
+ * Logs an exception thrown by fromJson with its status and class only, never its message: the
+ * message was written while rejecting the input. Warning below 500, error from 500.
  */
-function inputMappingFailed(res: Response, err: unknown): void {
-  const logger = res.locals[LOGGER_LOCALS_KEY] as ModularLogger | undefined;
-  if (err instanceof UseCaseException) {
-    const fields = { status: err.statusCode, error_type: errorTypeOf(err) };
-    if (err.statusCode >= 500) {
-      logger?.error('UseCaseException', fields);
-    } else {
-      logger?.warning('UseCaseException', fields);
-    }
-    res.status(err.statusCode).set(JSON_HEADERS).json(err.toJson());
-    return;
+function logByClass(
+  logger: ModularLogger | undefined,
+  msg: string,
+  status: number,
+  err: unknown,
+): void {
+  const fields = { status, error_type: errorTypeOf(err) };
+  if (status >= 500) {
+    logger?.error(msg, fields);
+  } else {
+    logger?.warning(msg, fields);
   }
-  if (err instanceof TypeError || err instanceof SyntaxError || err instanceof RangeError) {
-    badRequest(res, 'Invalid request body', err);
-    return;
-  }
-  logger?.error('Unexpected error in use case handler', {
-    status: 500,
-    error_type: errorTypeOf(err),
-  });
-  res.status(500).set(JSON_HEADERS).json({ error: 'Internal server error' });
 }
 
 /**
