@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.10.0...modular_api-v0.10.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **handler:** log the error class, not the message, for a rejected body ([#134](https://github.com/ccisnedev/modular_api/issues/134)) ([43b50c7](https://github.com/ccisnedev/modular_api/commit/43b50c7fb35f05a8b70a88999392378c809c1270))
+
 ## [0.10.0](https://github.com/ccisnedev/modular_api/compare/modular_api-v0.9.4...modular_api-v0.10.0) (2026-12-08)
 
 
