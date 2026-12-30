@@ -11,6 +11,7 @@ import { UseCaseException } from './use_case_exception';
 import { InputValidationError } from './input_validation_error';
 import { LOGGER_LOCALS_KEY } from './logger/logging_middleware';
 import type { ModularLogger } from './logger/logger';
+import { errorTypeOf } from './error_type';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
 
@@ -33,7 +34,8 @@ export interface UseCaseHandlerOptions {
  *
  * Errors:
  *   - Body that is not a JSON object, or a TypeError/SyntaxError/RangeError thrown by fromJson
- *                          → 400 (the cause is logged at warning level, not returned)
+ *                          → 400 (logged at warning level with `status` and the cause's class as
+ *                            `error_type`; the cause's message is neither logged nor returned)
  *   - InputValidationError → 400 with structured error message
  *   - UseCaseException     → statusCode from exception, structured JSON body
  *   - Any other Error      → 500 Internal Server Error
@@ -48,6 +50,9 @@ export function useCaseHandler<I extends Input, O extends Output>(
   options: UseCaseHandlerOptions = {},
 ): RequestHandler {
   return async (req: Request, res: Response): Promise<void> => {
+    // True while fromJson runs. An exception thrown there describes the input, so the catch
+    // below logs it by class only. The catch boundaries and the responses stay as they are.
+    let mappingInput = false;
     try {
       // 1. Extract payload
       const isQuery = req.method.toUpperCase() === 'GET' || req.method.toUpperCase() === 'DELETE';
@@ -70,6 +75,7 @@ export function useCaseHandler<I extends Input, O extends Output>(
       //    TypeError, SyntaxError or RangeError thrown there means the body has the wrong shape:
       //    a client error. UseCaseException and InputValidationError keep their own handling.
       let useCase: UseCase<I, O>;
+      mappingInput = true;
       try {
         useCase = factory(data);
       } catch (err) {
@@ -79,6 +85,7 @@ export function useCaseHandler<I extends Input, O extends Output>(
         }
         throw err;
       }
+      mappingInput = false;
 
       // 3a. Post-validate for legacy path (no inputClass)
       if (!options.inputClass) {
@@ -114,22 +121,53 @@ export function useCaseHandler<I extends Input, O extends Output>(
         return;
       }
       if (err instanceof UseCaseException) {
-        logger?.error('UseCaseException', { error: err.toString(), status: err.statusCode });
+        if (mappingInput) {
+          logByClass(logger, 'UseCaseException', err.statusCode, err);
+        } else {
+          logger?.error('UseCaseException', { error: err.toString(), status: err.statusCode });
+        }
         res.status(err.statusCode).set(JSON_HEADERS).json(err.toJson());
         return;
       }
-      logger?.error('Unexpected error in use case handler', { error: String(err) });
+      if (mappingInput) {
+        logByClass(logger, 'Unexpected error in use case handler', 500, err);
+      } else {
+        logger?.error('Unexpected error in use case handler', { error: String(err) });
+      }
       res.status(500).set(JSON_HEADERS).json({ error: 'Internal server error' });
     }
   };
 }
 
-/** A 400 for a body that cannot become the use case input; the cause is logged, never returned. */
-function badRequest(res: Response, message: string, cause?: Error): void {
+/**
+ * Logs an exception thrown by fromJson with its status and class only, never its message: the
+ * message was written while rejecting the input. Warning below 500, error from 500.
+ */
+function logByClass(
+  logger: ModularLogger | undefined,
+  msg: string,
+  status: number,
+  err: unknown,
+): void {
+  const fields = { status, error_type: errorTypeOf(err) };
+  if (status >= 500) {
+    logger?.error(msg, fields);
+  } else {
+    logger?.warning(msg, fields);
+  }
+}
+
+/**
+ * A 400 for a body that cannot become the use case input.
+ *
+ * The log gets the class of the cause, never its message: the message describes the input and
+ * often quotes it (`BigInt('x')` prints the value), and a body can carry a credential.
+ */
+function badRequest(res: Response, message: string, cause?: unknown): void {
   const logger = res.locals[LOGGER_LOCALS_KEY] as ModularLogger | undefined;
   logger?.warning(message, {
     status: 400,
-    ...(cause ? { error: `${cause.name}: ${cause.message}` } : {}),
+    ...(cause ? { error_type: errorTypeOf(cause) } : {}),
   });
   res.status(400).set(JSON_HEADERS).json({ error: message });
 }

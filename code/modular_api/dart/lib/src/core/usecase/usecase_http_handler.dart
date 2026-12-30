@@ -22,6 +22,10 @@ Handler useCaseHttpHandler(
   final preValidationFields = inputExample?.schemaFields;
 
   return (Request req) async {
+    // True while fromJson runs. An exception thrown there describes the input, so the
+    // handlers below log it by class only. The catch boundaries and the responses stay as
+    // they are.
+    var mappingInput = false;
     try {
       // 1. Extract JSON (either from body or params)
       final data = req.method.toUpperCase() == 'GET'
@@ -37,19 +41,23 @@ Handler useCaseHttpHandler(
       //    use case input, so a TypeError, FormatException or ArgumentError thrown there
       //    means the body has the wrong shape: a client error.
       final UseCase useCase;
+      mappingInput = true;
       try {
         useCase = fromJson(data);
       } on UseCaseException {
         rethrow;
       } on InputValidationException {
         rethrow;
-      } on TypeError catch (e) {
-        throw _BadRequest('Invalid request body', e);
-      } on FormatException catch (e) {
-        throw _BadRequest('Invalid request body', e);
-      } on ArgumentError catch (e) {
-        throw _BadRequest('Invalid request body', e);
+      } on TypeError {
+        throw const _BadRequest('Invalid request body', 'TypeError');
+      } on FormatException {
+        throw const _BadRequest('Invalid request body', 'FormatException');
+      } on RangeError {
+        throw const _BadRequest('Invalid request body', 'RangeError');
+      } on ArgumentError {
+        throw const _BadRequest('Invalid request body', 'ArgumentError');
       }
+      mappingInput = false;
 
       // 3a. Post-validate for legacy path (no inputExample)
       if (preValidationFields == null) {
@@ -82,8 +90,13 @@ Handler useCaseHttpHandler(
       );
     } on UseCaseException catch (e) {
       final logger = req.context[loggerContextKey] as ModularLogger?;
-      logger?.error('UseCaseException',
-          fields: {'error': e.toString(), 'status': e.statusCode});
+      if (mappingInput) {
+        _logByClass(
+            logger, 'UseCaseException', e.statusCode, 'UseCaseException');
+      } else {
+        logger?.error('UseCaseException',
+            fields: {'error': e.toString(), 'status': e.statusCode});
+      }
       return Response(
         e.statusCode,
         headers: jsonHeaders,
@@ -108,11 +121,13 @@ Handler useCaseHttpHandler(
         body: jsonEncode({'error': 'Request body too large'}),
       );
     } on _BadRequest catch (e) {
-      // A client error: the cause goes to the log at warning level, never into the response.
+      // A client error, logged at warning level with the class of the cause and never its
+      // message: the message describes the input and often quotes it (FormatException prints
+      // the source), and a body can carry a credential. The response carries neither.
       final logger = req.context[loggerContextKey] as ModularLogger?;
       logger?.warning(e.message, fields: {
         'status': 400,
-        if (e.cause != null) 'error': '${e.cause.runtimeType}: ${e.cause}',
+        if (e.errorType != null) 'error_type': e.errorType,
       });
       return Response(
         400,
@@ -121,8 +136,13 @@ Handler useCaseHttpHandler(
       );
     } catch (e) {
       final logger = req.context[loggerContextKey] as ModularLogger?;
-      logger?.error('Unexpected error in use case handler',
-          fields: {'error': e.toString()});
+      if (mappingInput) {
+        _logByClass(logger, 'Unexpected error in use case handler', 500,
+            _unrecognizedErrorType);
+      } else {
+        logger?.error('Unexpected error in use case handler',
+            fields: {'error': e.toString()});
+      }
       return Response(
         500,
         headers: jsonHeaders,
@@ -157,8 +177,8 @@ Future<Map<String, dynamic>> _jsonFromBody(Request req, int? limit) async {
   final Object? decoded;
   try {
     decoded = jsonDecode(payload); // an empty body is a FormatException too
-  } on FormatException catch (e) {
-    throw _BadRequest('Invalid JSON in request body', e);
+  } on FormatException {
+    throw const _BadRequest('Invalid JSON in request body', 'FormatException');
   }
   if (decoded is! Map<String, dynamic>) {
     throw const _BadRequest('Request body must be a JSON object');
@@ -174,10 +194,31 @@ class _BodyTooLarge implements Exception {
 }
 
 /// A body that cannot become the use case input; answered with 400.
+///
+/// [errorType] is the public class of the exception behind it, named explicitly: the
+/// runtime type of a cast failure is the VM's private `_TypeError`. The exception itself
+/// is not kept, so nothing it says about the input can reach the log.
 class _BadRequest implements Exception {
   final String message;
-  final Object? cause;
-  const _BadRequest(this.message, [this.cause]);
+  final String? errorType;
+  const _BadRequest(this.message, [this.errorType]);
+}
+
+/// `error_type` for an exception of a class the handler does not recognize; the same value
+/// in the three SDKs. A runtime type is not used: its name is chosen by whoever wrote the
+/// class, and the VM's own are private (`_TypeError`).
+const _unrecognizedErrorType = 'unrecognized';
+
+/// Logs an exception thrown by fromJson with its status and class only, never its message:
+/// the message was written while rejecting the input. Warning below 500, error from 500.
+void _logByClass(
+    ModularLogger? logger, String msg, int status, String errorType) {
+  final fields = {'status': status, 'error_type': errorType};
+  if (status >= 500) {
+    logger?.error(msg, fields: fields);
+  } else {
+    logger?.warning(msg, fields: fields);
+  }
 }
 
 /// Extracts JSON from path-params and query-params (GET)
